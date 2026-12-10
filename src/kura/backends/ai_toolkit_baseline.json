@@ -733,6 +733,41 @@
     "unload_text_encoder": false
    }
   },
+  "ideogram4.6": {
+   "arch": "ideogram4.6",
+   "assistant_lora_path": "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors",
+   "dataset": {
+    "cache_latents_to_disk": false
+   },
+   "model": {
+    "low_vram": true,
+    "model_kwargs": {},
+    "qtype": "convrot8",
+    "qtype_te": "convrot8",
+    "quantize": true,
+    "quantize_te": true
+   },
+   "name_or_path": "ideogram-ai/Ideogram-4.6-dev",
+   "network": {
+    "network_kwargs": {
+     "ignore_if_contains": []
+    }
+   },
+   "train": {
+    "cache_text_embeddings": false,
+    "content_or_style": "balanced",
+    "dtype": "bf16",
+    "loss_type": "mse",
+    "lr": 0.0001,
+    "noise_scheduler": "flowmatch",
+    "optimizer": "adamw8bit",
+    "optimizer_params": {
+     "weight_decay": 0.0001
+    },
+    "timestep_type": "linear",
+    "unload_text_encoder": false
+   }
+  },
   "iris3b": {
    "arch": "iris3b",
    "assistant_lora_path": null,
@@ -1700,6 +1735,43 @@
     "unload_text_encoder": false
    }
   },
+  "qwen35": {
+   "arch": "qwen35",
+   "assistant_lora_path": null,
+   "dataset": {
+    "cache_latents_to_disk": false
+   },
+   "model": {
+    "low_vram": false,
+    "model_kwargs": {
+     "instruction": "Describe this in detail."
+    },
+    "qtype": "convrot8",
+    "qtype_te": "qfloat8",
+    "quantize": true,
+    "quantize_te": false
+   },
+   "name_or_path": "Comfy-Org/Qwen3.5/text_encoders/qwen3.5_9b_int8_convrot.safetensors",
+   "network": {
+    "network_kwargs": {
+     "ignore_if_contains": []
+    }
+   },
+   "train": {
+    "cache_text_embeddings": false,
+    "content_or_style": "balanced",
+    "dtype": "bf16",
+    "loss_type": "mse",
+    "lr": 0.0001,
+    "noise_scheduler": "flowmatch",
+    "optimizer": "adamw8bit",
+    "optimizer_params": {
+     "weight_decay": 0.0001
+    },
+    "timestep_type": "sigmoid",
+    "unload_text_encoder": false
+   }
+  },
   "qwen38": {
    "arch": "qwen38",
    "assistant_lora_path": null,
@@ -2053,6 +2125,41 @@
     "loss_type": "mse",
     "lr": 0.0001,
     "noise_scheduler": "ddpm",
+    "optimizer": "adamw8bit",
+    "optimizer_params": {
+     "weight_decay": 0.0001
+    },
+    "timestep_type": "sigmoid",
+    "unload_text_encoder": false
+   }
+  },
+  "sensenova_u16": {
+   "arch": "sensenova_u16",
+   "assistant_lora_path": null,
+   "dataset": {
+    "cache_latents_to_disk": false
+   },
+   "model": {
+    "low_vram": true,
+    "model_kwargs": {},
+    "qtype": "convrot8",
+    "qtype_te": "convrot8",
+    "quantize": true,
+    "quantize_te": true
+   },
+   "name_or_path": "Comfy-Org/SenseNova-U1",
+   "network": {
+    "network_kwargs": {
+     "ignore_if_contains": []
+    }
+   },
+   "train": {
+    "cache_text_embeddings": false,
+    "content_or_style": "balanced",
+    "dtype": "bf16",
+    "loss_type": "mse",
+    "lr": 0.0001,
+    "noise_scheduler": "flowmatch",
     "optimizer": "adamw8bit",
     "optimizer_params": {
      "weight_decay": 0.0001
@@ -2531,15 +2638,15 @@
  "schema_version": 1,
  "upstream": {
   "base_arch": "flex1",
-  "commit": "bdd55603e05a7a59e8112c0a0623798754ce9b69",
-  "image": "nomadoor/kura-ai-toolkit@sha256:9918aa0bd3b2f5c1958ae6272a61f63b0f3b51929d6820090da1f53942d04f86",
+  "commit": "be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5",
+  "image": "nomadoor/kura-ai-toolkit@sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc",
   "sources": {
    "extensions_built_in/audio_models/ui.tsx": "34bb12d8f876b9f9aca18a2e7f08e39f881ed07df27b9c300154d186250c0608",
-   "extensions_built_in/diffusion_models/ui.tsx": "a110b405404cd34c2d41050d56c8741b36a945d0ebc088c2b9c09025db92474d",
+   "extensions_built_in/diffusion_models/ui.tsx": "69355205d4e1cf14e39bdcee6d743f9aee19ad2c96f1984dedc812ac33226e84",
    "extensions_built_in/flex2/ui.tsx": "77d3198d85a78db1f22dc76f23326105caa6baa5d5bc9354d4ab37a168a4058e",
-   "extensions_built_in/llm_models/ui.tsx": "ac2d3ddc670232df51a61b4cdce0bced2a6ea1a3daf2a68f81eb8c85ab0aeed1",
+   "extensions_built_in/llm_models/ui.tsx": "a9dbc7a0e9f052b7e5443c8b9f486c70ebc91545fc833a1cdfe8e60afc5f6bca",
    "ui/src/app/jobs/new/jobConfig.ts": "5621c6bb0e45a01327468f8c24e148b9a9c54a0bd809a99222356cb6af731cb8",
-   "ui/src/app/jobs/new/options.tsx": "139f5074f01c2dda63d0f446bfcf9665ca527d32b671eab16e9a59c6c0d277cb",
+   "ui/src/app/jobs/new/options.tsx": "aaaf44be31121075a6c1e69f3dd2c889c27a86361f910d696d51877c68c1a0f5",
    "ui/src/app/jobs/new/utils.ts": "bac9080b8017a5743317e41c474cb280531411ed928d150c6e23574350471a63",
    "ui/src/helpers/defaultSamples.ts": "696070498b8de68c54a00b7636c43a79a56b0828ce68fd62bbccb04b07a9d327"
   }
