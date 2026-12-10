@@ -23,8 +23,9 @@
   short edge between 1024 and 2048 (`native_config.model.model_kwargs`
   `reference_min_short_edge` and `reference_max_short_edge` change the
   bounds); the text encoder sees it at a 1024 short edge. Samples may have
-  different numbers of references at batch size 1; at a larger batch the
-  trainer refuses a batch whose counts or reference sizes differ.
+  different numbers of references at batch size 1; at a larger batch Kura
+  refuses different counts, or one reference per sample, because the trainer
+  cannot batch them.
 - Recorded: editing with one reference completed one real optimizer step on
   RunPod on an A100 80 GB (2026-11-20), at 256×256 with the default training
   adapter; the container's memory peaked at about 81 GB. The same run on a

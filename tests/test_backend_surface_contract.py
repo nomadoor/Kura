@@ -56,8 +56,9 @@ class BackendSurfaceContractTests(unittest.TestCase):
         *,
         target: str,
         controls: tuple[str, ...] = (),
+        samples: tuple[tuple[str, tuple[str, ...]], ...] | None = None,
     ) -> dict[str, object]:
-        return freeze_fixture(run, resolved, target=target, controls=controls)
+        return freeze_fixture(run, resolved, target=target, controls=controls, samples=samples)
 
     def _write_musubi_projection(self, run: dict[str, object], resolved: Path) -> None:
         freeze_fixture(run, resolved)
@@ -1283,6 +1284,77 @@ class BackendSurfaceContractTests(unittest.TestCase):
             process = yaml.safe_load((root / "ai-toolkit.yaml").read_text(encoding="utf-8"))["config"]["process"][0]
         self.assertEqual((process["train"]["loss_type"], process["train"]["pool_datasets"]), ("band", True))
         self.assertTrue(process["model"]["model_kwargs"]["rgba"])
+
+    @posix_only(DATASET_IO)
+    def test_ai_toolkit_ideogram46_trains_text_to_image_and_up_to_three_references(self) -> None:
+        adapter = "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors"
+        for controls in ((), ("a.png",), ("a.png", "b.png", "c.png")):
+            with self.subTest(controls=len(controls)), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                run = self._ai_toolkit_adapter_run("ideogram4.6", "ideogram-ai/Ideogram-4.6-dev")
+                self._write_ai_toolkit_manifest_projection(run, root, target="sample.png", controls=controls)
+                BACKENDS["ai-toolkit"].compile(run, root)
+                process = yaml.safe_load((root / "ai-toolkit.yaml").read_text(encoding="utf-8"))["config"]["process"][0]
+                self.assertEqual(process["model"]["arch"], "ideogram4.6")
+                self.assertEqual(process["model"]["assistant_lora_path"], adapter)
+                self.assertEqual(process["model"]["qtype"], "convrot8")
+                self.assertEqual(len(process["datasets"][0].get("control_path") or []), len(controls))
+        with tempfile.TemporaryDirectory() as directory, self.assertRaisesRegex(ValueError, "ideogram4.6"):
+            run = self._ai_toolkit_adapter_run("ideogram4.6", "ideogram-ai/Ideogram-4.6-dev")
+            self._write_ai_toolkit_manifest_projection(run, Path(directory), target="sample.png", controls=("a.png", "b.png", "c.png", "d.png"))
+
+    @posix_only(DATASET_IO)
+    def test_ai_toolkit_references_with_a_batch_above_one_are_refused_where_the_collator_fails(self) -> None:
+        # The pinned collator raises when a batch mixes one-reference and several-reference samples,
+        # and torch.cat fails on one raw-size reference per sample of different sizes
+        # (toolkit/data_transfer_object/data_loader.py and dataloader_mixins.py, pinned be3d3fa1).
+        # It fails at a shuffle-dependent step after the model loaded, so the projection refuses first.
+        def project(arch: str, base: str, batch_size: int, samples: tuple) -> None:
+            config = {"model_arch": arch, "dataset_config": {}, "batch_size": batch_size}
+            run = {"id": "batch-run", "backend": {"name": "ai-toolkit", "config": config},
+                   "model": {"base": base}, "datasets": [{"id": "tiny"}], "recipe": {"steps": 1, "seed": 1}}
+            with tempfile.TemporaryDirectory() as directory:
+                self._write_ai_toolkit_manifest_projection(run, Path(directory), target="", samples=samples)
+
+        flux2 = ("flux2", "black-forest-labs/FLUX.2-dev")
+        kontext = ("flux_kontext", "black-forest-labs/FLUX.1-Kontext-dev")
+        mixed = (("a.png", ("a1.png",)), ("b.png", ("b1.png", "b2.png")))
+        single = (("a.png", ("a1.png",)), ("b.png", ("b1.png",)))
+        double = (("a.png", ("a1.png", "a2.png")), ("b.png", ("b1.png", "b2.png")))
+        with self.assertRaisesRegex(ValueError, r"batch_size 2.*same number of references.*batch_size: 1"):
+            project(*flux2, 2, mixed)
+        with self.assertRaisesRegex(ValueError, r"batch_size 2.*'flux2' reads each reference at its own size.*batch_size: 1"):
+            project(*flux2, 2, single)
+        project(*flux2, 2, double)
+        project(*flux2, 1, mixed)
+        project(*flux2, 1, single)
+        # A model that resizes references to the target batches one reference per sample.
+        project(*kontext, 2, single)
+        # Ideogram 4.6 pads fewer reference tokens, so two and three references share a batch;
+        # one mixed with several still fails in the collator, and FLUX.2 is not known to pad.
+        ideogram = ("ideogram4.6", "ideogram-ai/Ideogram-4.6-dev")
+        two_three = (("a.png", ("a1.png", "a2.png")), ("b.png", ("b1.png", "b2.png", "b3.png")))
+        project(*ideogram, 2, two_three)
+        with self.assertRaisesRegex(ValueError, r"same number of references.*\[1, 2\]"):
+            project(*ideogram, 2, mixed)
+        with self.assertRaisesRegex(ValueError, r"same number of references.*\[2, 3\]"):
+            project(*flux2, 2, two_three)
+
+    def test_ai_toolkit_reference_batches_read_the_native_batch_size_and_pooled_datasets(self) -> None:
+        from kura.backends import ai_toolkit
+
+        def run(native: dict) -> dict:
+            return {"backend": {"name": "ai-toolkit", "config": {"model_arch": "flux2", "native_config": native}},
+                    "model": {"base": "black-forest-labs/FLUX.2-dev"}}
+
+        with self.assertRaisesRegex(ValueError, "batch_size 2"):
+            ai_toolkit._refuse_unbatchable_references(run({"train": {"batch_size": 2}}), [[1, 1]])
+        # Two datasets of one and two references each batch apart, unless pool_datasets mixes them.
+        ai_toolkit._refuse_unbatchable_references(run({"train": {"batch_size": 2}}), [[2, 2], [3, 3]])
+        with self.assertRaisesRegex(ValueError, r"\[2, 3\]"):
+            ai_toolkit._refuse_unbatchable_references(
+                run({"train": {"batch_size": 2, "pool_datasets": True}}), [[2, 2], [3, 3]],
+            )
 
     @posix_only(DATASET_IO)
     def test_ai_toolkit_projects_every_new_0_13_30_diffusion_architecture(self) -> None:
