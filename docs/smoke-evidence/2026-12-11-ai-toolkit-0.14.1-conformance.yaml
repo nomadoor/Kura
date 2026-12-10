@@ -1,0 +1,27 @@
+schema_version: 1
+kind: conformance
+observed_at: '2026-12-11'
+executor: docker
+command: uv run python scripts/real_smoke.py conformance --workspace <workspace> --backend ai-toolkit --yes
+hardware:
+  local_gpu: NVIDIA GeForce RTX 4090 (24564 MiB)
+campaign: >-
+  The conformance scenario of docs/adr/promises-and-verification.md, section 2, on AI-Toolkit after
+  the image moved to 0.14.1 (embedded commit be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5) with
+  Kura's step-save, training-step OOM, and MiniMax-H3 finite-gradient patches applied, run on the
+  branch feat/ai-toolkit-0.14.1.
+backends:
+  ai-toolkit:
+    executor: docker
+    model: hf-internal-testing/tiny-stable-diffusion-pipe (sd1)
+    runtime_image_digest: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    adapter_source: 9bbb1b6149d6ffaa4ee5d645fb2777a53fd70735d0d1354342242fafa30e2f38
+    runs: [20261211-0256_conf-ai-one-control_e341, 20261211-0257_conf-ai-one-control-2_d2e6, 20261211-0257_conf-ai-one-split_42a9, 20261211-0258_conf-ai-multi-fresh_a1f3, 20261211-0258_conf-ai-one-resume_460b, 20261211-0259_conf-ai-multi-accum-2_1e7e, 20261211-0259_conf-ai-multi-resume_4c4d, 20261211-0259_conf-ai-multi-split_293d, 20261211-0300_conf-ai-one-many-saves_7a19]
+results:
+  P1: pass (including gradient accumulation 2)
+  P2: pass
+  P3: pass; step count equals the controls; the two controls differ, so exact learned-state equality is not checkable
+  P4: pass
+  P6: not run (local Docker only)
+  P7: pass, including a 12-step run that keeps all six step saves
+  P8: pass
