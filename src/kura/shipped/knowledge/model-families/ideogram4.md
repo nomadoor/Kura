@@ -1,5 +1,7 @@
 # ideogram4
 
+Ideogram 4.6 (`model_arch: ideogram4.6`) has its own card, `ideogram4_6.md`.
+
 ## Training
 
 - Recorded: musubi-tuner `architecture: ideogram4` completed one real optimizer

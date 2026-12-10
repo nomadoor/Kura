@@ -70,6 +70,17 @@ AI_TOOLKIT_PINNED_MODEL_ARCHS = frozenset({
 # Every model_arch value Kura accepts: a pinned arch, or a UI entry name the trainer reads as one.
 AI_TOOLKIT_MODEL_ARCH_VALUES = tuple(sorted({*AI_TOOLKIT_PINNED_MODEL_ARCHS, *ui_entry_values(AI_TOOLKIT_PINNED_MODEL_ARCHS)}))
 
+# Architectures whose pinned model class reads references at their own size
+# (use_raw_control_images; krea2 and moss_image in edit mode). With one reference per sample the
+# loader keeps it as one raw tensor, and the collator's torch.cat fails on two sizes in a batch
+# (toolkit/dataloader_mixins.py:1371-1377 and toolkit/data_transfer_object/data_loader.py:352-367,
+# pinned be3d3fa1).
+AI_TOOLKIT_RAW_REFERENCE_ARCHS = frozenset({
+    "boogu_image_edit", "flux2", "flux2_klein_4b", "flux2_klein_9b", "flux3", "ideogram4.6", "krea2",
+    "mageflow", "mageflow_edit", "minimax_h3_image", "minimax_h3_omni", "minimax_h3_ref2va", "moss_image",
+    "qwen_image_2", "qwen_image_edit_plus",
+})
+
 # Pinned AI-Toolkit be3d3fa1, toolkit/data_loader.py:42-44. These
 # are the folder loader's exact lowercase extension lists.
 AI_TOOLKIT_IMAGE_SUFFIXES = frozenset({".jpeg", ".jpg", ".png", ".webp"})
@@ -100,7 +111,7 @@ AI_TOOLKIT_PROJECTION_PROFILES = {
         "architectures": (
             "anima", "chroma", "chroma_radiance", "flex2", "flux", "flux2",
             "flux2_klein_4b", "flux2_klein_9b", "flux3", "flux_kontext", "hidream", "hidream_o1",
-            "iris3b", "krea2", "ltx2.5", "mageflow", "ming_image", "minimax_h3", "minimax_h3_image", "minimax_h3_vsa",
+            "ideogram4.6", "iris3b", "krea2", "ltx2.5", "mageflow", "ming_image", "minimax_h3", "minimax_h3_image", "minimax_h3_vsa",
             "moss_image", "qwen_image", "qwen_image_2", "sd1", "sdxl", "zimage", "zimage_l2p",
         ),
         "shape": "image",
@@ -198,6 +209,28 @@ AI_TOOLKIT_PROJECTION_PROFILES = {
         "mode": {"do_i2v": False, "do_audio": False, "generated_controls": False},
         "mode_by_architecture": {},
         "role_limits": {"target": (1, 1), "control": (1, None)},
+        "allowed_options": (),
+        "required_options": (),
+        "native_options": {},
+        "codec": "paired-media-folders",
+        "control_selection": "all-in-order",
+    },
+    "up-to-three-control-image": {
+        # Ideogram 4.6 reads every reference of a sample, each scaled to the target's pixel area, up
+        # to 20,480 reference tokens (ideogram46.py:281-313, pinned be3d3fa1): about 5 references
+        # at a 2048x2048 target. Its UI offers three slots; Kura projects up to three until a run
+        # verifies more.
+        "architectures": ("ideogram4.6",),
+        "shape": "image-control",
+        "target_media": "image",
+        "control_media": ("image",),
+        "uniform_control_count": False,
+        "uniform_control_media": False,
+        "control_order": None,
+        "caption": "required",
+        "mode": {"do_i2v": False, "do_audio": False, "generated_controls": False},
+        "mode_by_architecture": {},
+        "role_limits": {"target": (1, 1), "control": (1, 3)},
         "allowed_options": (),
         "required_options": (),
         "native_options": {},
@@ -551,6 +584,33 @@ def _validate_ai_toolkit_profile_requirements(
     return resolved
 
 
+def _refuse_unbatchable_references(run: dict[str, Any], control_counts: dict[str, int]) -> None:
+    """Refuse references the pinned collator cannot batch when batch_size is above 1.
+
+    A batch that mixes one-reference and several-reference samples raises in the collator
+    (toolkit/data_transfer_object/data_loader.py:370-378, pinned be3d3fa1), and one raw-size
+    reference per sample fails torch.cat when sizes differ (AI_TOOLKIT_RAW_REFERENCE_ARCHS). Either
+    fails at a shuffle-dependent step after the model loaded, so the projection refuses first.
+    """
+    batch_size = _ai_toolkit_batch_size(_ai_toolkit_backend_override(run))
+    counts = {count for count in control_counts.values() if count}
+    if not isinstance(batch_size, int) or batch_size <= 1 or not counts:
+        return
+    if len(counts) > 1 or len(counts) != len(set(control_counts.values())):
+        raise ValueError(
+            f"AI-Toolkit batch_size {batch_size} needs the same number of references in every sample: the pinned "
+            f"trainer fails on a batch that mixes them (counts {sorted(set(control_counts.values()))}); "
+            "set backend.config.batch_size: 1, or give every sample the same number of references"
+        )
+    architecture = _ai_toolkit_projection_architecture(run, required=False)
+    if counts == {1} and architecture in AI_TOOLKIT_RAW_REFERENCE_ARCHS:
+        raise ValueError(
+            f"AI-Toolkit batch_size {batch_size} with one reference per sample is refused for {architecture!r}: "
+            f"{architecture!r} reads each reference at its own size, and the pinned trainer fails on a batch of "
+            "references of different sizes, which Kura does not measure; set backend.config.batch_size: 1"
+        )
+
+
 def _project_ai_toolkit_folder_block(
     *, run: dict[str, Any], block: _AiToolkitProjectionBlock,
     profile_name: str, profile: dict[str, Any], dataset_config: dict[str, Any],
@@ -712,6 +772,7 @@ def _project_ai_toolkit_folder_block(
             f"AI-Toolkit profile {profile_name!r} requires the same control slot count for every "
             f"sample; observed {rendered}"
         )
+    _refuse_unbatchable_references(run, control_counts)
     if profile["uniform_control_media"] and len(set(control_kinds.values())) > 1:
         rendered = ", ".join(
             f"{sample_id}={kinds!r}" for sample_id, kinds in sorted(control_kinds.items())
@@ -1186,6 +1247,13 @@ def _first_set(*values: Any) -> Any:
     return next((value for value in values if value is not None), None)
 
 
+def _ai_toolkit_batch_size(override: dict[str, Any]) -> Any:
+    """The batch size the run authors (backend.config.batch_size, else native_config.train.batch_size),
+    or None when the trainer's default of 1 applies. The display and the projection read it here."""
+    native_config = override.get("native_config") if isinstance(override.get("native_config"), dict) else {}
+    return _first_set(override.get("batch_size"), _nested(native_config, "train", "batch_size"))
+
+
 # The backend.config.assistant_lora_path value that loads no training adapter.
 AI_TOOLKIT_NO_TRAINING_ADAPTER = "none"
 AI_TOOLKIT_TRAINING_ADAPTER_DECIDED = (
@@ -1237,7 +1305,7 @@ def display_ai_toolkit(run: dict[str, Any]) -> dict[str, Any]:
         "alpha": _first_set(native.get("network_alpha"), _nested(config, "network", "linear_alpha")),
         "learning_rate": _first_set(native.get("learning_rate"), _nested(config, "train", "lr"), filled["train"].get("lr")),
         "scheduler": native.get("lr_scheduler"),
-        "batch_size": _first_set(native.get("batch_size"), _nested(config, "train", "batch_size")),
+        "batch_size": _ai_toolkit_batch_size(native),
         "gradient_accumulation_steps": native.get("gradient_accumulation_steps"),
         "bypass_guidance_embedding": _first_set(native.get("bypass_guidance_embedding"), _nested(config, "train", "bypass_guidance_embedding")),
         "model_edit": native.get("model_edit"),

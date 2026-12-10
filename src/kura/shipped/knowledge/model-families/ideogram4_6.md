@@ -1,0 +1,69 @@
+# ideogram4_6
+
+## Training
+
+- Not recorded yet: no Kura run of Ideogram 4.6 has completed an optimizer
+  step. Everything below is read from the pinned trainer's source and the
+  model's repositories, not observed in a run.
+- Backend and model: AI-Toolkit `model_arch: ideogram4.6` with
+  `model.base: ideogram-ai/Ideogram-4.6-dev`. It is one model for both
+  modes: a dataset of image and caption trains text to image, and a dataset
+  whose samples each have a target, one to three `control` images, and a
+  caption trains editing with references, passed in the item's order. A
+  dataset cannot mix samples with and without references. The baseline
+  fills the upstream UI's settings (`qtype` and `qtype_te: convrot8`,
+  `low_vram`, linear timesteps).
+  source: AI-Toolkit commit be3d3fa1 (ideogram46.py, ui.tsx entry `ideogram4.6`); Kura profiles `ordinary-image` and `up-to-three-control-image`
+- The weights are gated: accept the license on the Hugging Face page of
+  `ideogram-ai/Ideogram-4.6-dev` with the account whose token Kura uses
+  (`kura secrets set HF_TOKEN`, typed by the user). The license is the
+  Ideogram 4.6 Non-Commercial Model Agreement: non-commercial use, and
+  commercial use while the user's annual revenue, with affiliates, is under
+  US$1M; offering the model as an API or hosted service needs a separate
+  agreement. A LoRA trained on it is a Model Derivative: publishing it means
+  the same terms for its users, a copy of the agreement, and the attribution
+  notice in a Notice file (section 3 of the agreement).
+  source: ideogram-oss/ideogram4.6 README (License) and model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL, sections 1-3; Hugging Face metadata of ideogram-ai/Ideogram-4.6-dev (gated)
+- Download: from `ideogram-ai/Ideogram-4.6-dev` the trainer loads the
+  transformer (about 18.6 GB), the text encoder (about 16.3 GB), and the VAE,
+  about 35 GB, and quantizes them to convrot8 while loading.
+  `model.base: ideogram-ai/Ideogram-4.6-dev-Comfy` loads the pre-quantized
+  ComfyUI files instead, about 19 GB with `convrot8`. Sizes are the
+  repositories' file sizes, not measured in a run. The trainer downloads them
+  itself, so `kura run plan` does not count them.
+  source: Hugging Face file listings of both repositories; AI-Toolkit commit be3d3fa1 (checkpoints46.py, ideogram46.py `_load_transformer`, `_load_text_encoder`)
+- The model is distilled to 12 CFG-free steps, and upstream trains it with a
+  training adapter live on the transformer and off while sampling. Kura loads
+  the adapter the UI names by default
+  (`ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors`,
+  about 0.2 GB): `kura run plan` lists it as the model input
+  `training_adapter`. `backend.config.assistant_lora_path` names another one,
+  and `none` trains without one.
+  source: AI-Toolkit commit be3d3fa1 (ui.tsx entry `ideogram4.6`, ideogram46.py `load_training_adapter`)
+- References: the trainer scales each reference to the target's pixel area,
+  keeping its aspect, and refuses more than 20,480 reference tokens in one
+  sample (a token is 32×32 pixels): three references fit up to a target of
+  about 2600×2600. At `batch_size` above 1, Kura refuses a dataset whose
+  samples have different numbers of references, or one reference each,
+  because the trainer cannot batch them; use `batch_size: 1`.
+  source: AI-Toolkit commit be3d3fa1 (ideogram46.py `encode_reference_images`, pipeline46.py); Kura `_refuse_unbatchable_references` (ai_toolkit.py)
+- The text encoder (Qwen3-VL-8B) reads only the caption, never the
+  references, so a caption that should carry something from a reference
+  has to describe it in words.
+  source: AI-Toolkit commit be3d3fa1 (ideogram46.py, pipeline46.py)
+
+## Rendering
+
+- Kura has no shipped workflow for Ideogram 4.6 yet. ComfyUI runs it natively
+  from v0.48.0 (diffusion model, Qwen3-VL-8B text encoder, FLUX.2 VAE, euler
+  with the Ideogram 4 scheduler at 12 steps and guidance 1), so a trained
+  LoRA is tried in the user's own ComfyUI.
+  source: ComfyUI v0.48.0 release; Comfy-Org workflow template image_ideogram_4_6_image_edit
+
+## character
+
+- no entry yet.
+
+## style
+
+- no entry yet.
