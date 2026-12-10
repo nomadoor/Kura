@@ -49,10 +49,13 @@
 - References: the trainer scales each reference to the target's pixel area,
   keeping its aspect, and refuses more than 20,480 reference tokens in one
   sample (a token is 32×32 pixels): three references fit up to a target of
-  about 2600×2600. At `batch_size` above 1, Kura refuses a dataset whose
-  samples have different numbers of references, or one reference each,
-  because the trainer cannot batch them; use `batch_size: 1`.
-  source: AI-Toolkit commit be3d3fa1 (ideogram46.py `encode_reference_images`, pipeline46.py); Kura `_refuse_unbatchable_references` (ai_toolkit.py)
+  about 2600×2600. At `batch_size` above 1, samples with two and three
+  references can share a batch (the model pads the shorter one), but Kura
+  refuses one reference each, or one mixed with several, because the
+  trainer fails on those batches; use `batch_size: 1`. With
+  `native_config.train.pool_datasets: true` the samples of every dataset
+  count together.
+  source: AI-Toolkit commit be3d3fa1 (ideogram46.py `encode_reference_images`, pipeline.py `predict_velocity`, data_loader.py collator); Kura `_refuse_unbatchable_references` (ai_toolkit.py)
 - The text encoder (Qwen3-VL-8B) reads only the caption, never the
   references, so a caption that should carry something from a reference
   has to describe it in words.

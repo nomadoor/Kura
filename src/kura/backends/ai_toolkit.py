@@ -71,15 +71,20 @@ AI_TOOLKIT_PINNED_MODEL_ARCHS = frozenset({
 AI_TOOLKIT_MODEL_ARCH_VALUES = tuple(sorted({*AI_TOOLKIT_PINNED_MODEL_ARCHS, *ui_entry_values(AI_TOOLKIT_PINNED_MODEL_ARCHS)}))
 
 # Architectures whose pinned model class reads references at their own size
-# (use_raw_control_images; krea2 and moss_image in edit mode). With one reference per sample the
-# loader keeps it as one raw tensor, and the collator's torch.cat fails on two sizes in a batch
-# (toolkit/dataloader_mixins.py:1371-1377 and toolkit/data_transfer_object/data_loader.py:352-367,
-# pinned be3d3fa1).
+# (use_raw_control_images; krea2 and moss_image in edit mode, mageflow only as mageflow_edit). The
+# loader keeps one reference as one raw tensor and two or more as a list
+# (toolkit/dataloader_mixins.py:1371-1377, pinned be3d3fa1); the collator's torch.cat fails on one
+# reference of two sizes in a batch, and it raises on a batch that mixes one reference with a list
+# (toolkit/data_transfer_object/data_loader.py:352-378).
 AI_TOOLKIT_RAW_REFERENCE_ARCHS = frozenset({
     "boogu_image_edit", "flux2", "flux2_klein_4b", "flux2_klein_9b", "flux3", "ideogram4.6", "krea2",
-    "mageflow", "mageflow_edit", "minimax_h3_image", "minimax_h3_omni", "minimax_h3_ref2va", "moss_image",
+    "mageflow_edit", "minimax_h3_image", "minimax_h3_omni", "minimax_h3_ref2va", "moss_image",
     "qwen_image_2", "qwen_image_edit_plus",
 })
+# Raw-reference architectures whose model pads samples with fewer reference tokens, so a batch may
+# mix two and three references (ideogram4/src/pipeline.py:238-239, pinned be3d3fa1). Others are
+# not known to, and minimax_h3 refuses it itself.
+AI_TOOLKIT_PADDED_REFERENCE_ARCHS = frozenset({"ideogram4.6"})
 
 # Pinned AI-Toolkit be3d3fa1, toolkit/data_loader.py:42-44. These
 # are the folder loader's exact lowercase extension lists.
@@ -584,40 +589,51 @@ def _validate_ai_toolkit_profile_requirements(
     return resolved
 
 
-def _refuse_unbatchable_references(run: dict[str, Any], control_counts: dict[str, int]) -> None:
-    """Refuse references the pinned collator cannot batch when batch_size is above 1.
+def _refuse_unbatchable_references(run: dict[str, Any], batch_pools: list[list[int]]) -> None:
+    """Refuse references the pinned trainer cannot batch when batch_size is above 1.
 
-    A batch that mixes one-reference and several-reference samples raises in the collator
-    (toolkit/data_transfer_object/data_loader.py:370-378, pinned be3d3fa1), and one raw-size
-    reference per sample fails torch.cat when sizes differ (AI_TOOLKIT_RAW_REFERENCE_ARCHS). Either
-    fails at a shuffle-dependent step after the model loaded, so the projection refuses first.
+    Each pool lists the reference count of every sample that can share a batch: one folder block,
+    or every block when native_config.train.pool_datasets mixes them (toolkit/data_loader.py:840-858).
+    A failing batch is drawn at a shuffle-dependent step after the model loaded, so the projection
+    refuses first (see AI_TOOLKIT_RAW_REFERENCE_ARCHS and AI_TOOLKIT_PADDED_REFERENCE_ARCHS).
     """
-    batch_size = _ai_toolkit_batch_size(_ai_toolkit_backend_override(run))
-    counts = {count for count in control_counts.values() if count}
-    if not isinstance(batch_size, int) or batch_size <= 1 or not counts:
+    override = _ai_toolkit_backend_override(run)
+    batch_size = _ai_toolkit_batch_size(override)
+    if not isinstance(batch_size, int) or batch_size <= 1:
         return
-    if len(counts) > 1 or len(counts) != len(set(control_counts.values())):
-        raise ValueError(
-            f"AI-Toolkit batch_size {batch_size} needs the same number of references in every sample: the pinned "
-            f"trainer fails on a batch that mixes them (counts {sorted(set(control_counts.values()))}); "
-            "set backend.config.batch_size: 1, or give every sample the same number of references"
-        )
+    native_config = override.get("native_config") if isinstance(override.get("native_config"), dict) else {}
+    if _nested(native_config, "train", "pool_datasets") is True:
+        batch_pools = [[count for pool in batch_pools for count in pool]]
     architecture = _ai_toolkit_projection_architecture(run, required=False)
-    if counts == {1} and architecture in AI_TOOLKIT_RAW_REFERENCE_ARCHS:
-        raise ValueError(
-            f"AI-Toolkit batch_size {batch_size} with one reference per sample is refused for {architecture!r}: "
-            f"{architecture!r} reads each reference at its own size, and the pinned trainer fails on a batch of "
-            "references of different sizes, which Kura does not measure; set backend.config.batch_size: 1"
-        )
+    raw = architecture in AI_TOOLKIT_RAW_REFERENCE_ARCHS
+    for pool in batch_pools:
+        counts = set(pool)
+        if counts in (set(), {0}):
+            continue
+        mixed = len(counts) > 1
+        if mixed and not (raw and architecture in AI_TOOLKIT_PADDED_REFERENCE_ARCHS and min(counts) >= 2):
+            raise ValueError(
+                f"AI-Toolkit batch_size {batch_size} needs the same number of references in every sample that can "
+                f"share a batch for {architecture!r}: the pinned trainer fails on a batch that mixes them "
+                f"(counts {sorted(counts)}); set backend.config.batch_size: 1, or give every sample the same "
+                "number of references"
+            )
+        if counts == {1} and raw:
+            raise ValueError(
+                f"AI-Toolkit batch_size {batch_size} with one reference per sample is refused for {architecture!r}: "
+                f"{architecture!r} reads each reference at its own size, and the pinned trainer fails on a batch of "
+                "references of different sizes, which Kura does not measure; set backend.config.batch_size: 1"
+            )
 
 
 def _project_ai_toolkit_folder_block(
     *, run: dict[str, Any], block: _AiToolkitProjectionBlock,
     profile_name: str, profile: dict[str, Any], dataset_config: dict[str, Any],
     effective_requirements: dict[str, Any], generated_controls: list[str],
-    allow_groups: bool,
+    allow_groups: bool, batch_pools: list[list[int]],
 ) -> dict[str, Any]:
-    """Project one already-resolved block using one dataset-level profile."""
+    """Project one already-resolved block using one dataset-level profile; its samples' reference
+    counts are appended to ``batch_pools`` as one pool."""
     dataset = block.dataset
     dataset_id = dataset.get("id")
     view_root = block.view_root(str(run["id"]), str(dataset_id))
@@ -772,7 +788,7 @@ def _project_ai_toolkit_folder_block(
             f"AI-Toolkit profile {profile_name!r} requires the same control slot count for every "
             f"sample; observed {rendered}"
         )
-    _refuse_unbatchable_references(run, control_counts)
+    batch_pools.append(list(control_counts.values()))
     if profile["uniform_control_media"] and len(set(control_kinds.values())) > 1:
         rendered = ", ".join(
             f"{sample_id}={kinds!r}" for sample_id, kinds in sorted(control_kinds.items())
@@ -978,6 +994,7 @@ def project_ai_toolkit_dataset(run: dict[str, Any], selection: dict[str, Any]) -
     )
     flatten_groups, dataset_options = _ai_toolkit_projection_options(run, selection)
     projected_datasets: list[dict[str, Any]] = []
+    batch_pools: list[list[int]] = []
     for dataset in selection.get("datasets", []):
         dataset_id = str(dataset.get("id"))
         profile_name, profile = _select_ai_toolkit_projection_profile(
@@ -1022,6 +1039,7 @@ def project_ai_toolkit_dataset(run: dict[str, Any], selection: dict[str, Any]) -
                 },
                 generated_controls=generated_controls,
                 allow_groups=flatten_groups or block.explicit,
+                batch_pools=batch_pools,
             )
             for block in blocks
         ]
@@ -1031,6 +1049,7 @@ def project_ai_toolkit_dataset(run: dict[str, Any], selection: dict[str, Any]) -
             reports=reports,
             flatten_groups=flatten_groups,
         ))
+    _refuse_unbatchable_references(run, batch_pools)
     return {"schema_version": 1, "backend": "ai-toolkit", "datasets": projected_datasets}
 
 

@@ -1330,6 +1330,31 @@ class BackendSurfaceContractTests(unittest.TestCase):
         project(*flux2, 1, single)
         # A model that resizes references to the target batches one reference per sample.
         project(*kontext, 2, single)
+        # Ideogram 4.6 pads fewer reference tokens, so two and three references share a batch;
+        # one mixed with several still fails in the collator, and FLUX.2 is not known to pad.
+        ideogram = ("ideogram4.6", "ideogram-ai/Ideogram-4.6-dev")
+        two_three = (("a.png", ("a1.png", "a2.png")), ("b.png", ("b1.png", "b2.png", "b3.png")))
+        project(*ideogram, 2, two_three)
+        with self.assertRaisesRegex(ValueError, r"same number of references.*\[1, 2\]"):
+            project(*ideogram, 2, mixed)
+        with self.assertRaisesRegex(ValueError, r"same number of references.*\[2, 3\]"):
+            project(*flux2, 2, two_three)
+
+    def test_ai_toolkit_reference_batches_read_the_native_batch_size_and_pooled_datasets(self) -> None:
+        from kura.backends import ai_toolkit
+
+        def run(native: dict) -> dict:
+            return {"backend": {"name": "ai-toolkit", "config": {"model_arch": "flux2", "native_config": native}},
+                    "model": {"base": "black-forest-labs/FLUX.2-dev"}}
+
+        with self.assertRaisesRegex(ValueError, "batch_size 2"):
+            ai_toolkit._refuse_unbatchable_references(run({"train": {"batch_size": 2}}), [[1, 1]])
+        # Two datasets of one and two references each batch apart, unless pool_datasets mixes them.
+        ai_toolkit._refuse_unbatchable_references(run({"train": {"batch_size": 2}}), [[2, 2], [3, 3]])
+        with self.assertRaisesRegex(ValueError, r"\[2, 3\]"):
+            ai_toolkit._refuse_unbatchable_references(
+                run({"train": {"batch_size": 2, "pool_datasets": True}}), [[2, 2], [3, 3]],
+            )
 
     @posix_only(DATASET_IO)
     def test_ai_toolkit_projects_every_new_0_13_30_diffusion_architecture(self) -> None:
