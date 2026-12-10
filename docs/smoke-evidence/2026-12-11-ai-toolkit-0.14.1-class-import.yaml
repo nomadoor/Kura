@@ -1,0 +1,24 @@
+schema_version: 1
+backend: ai-toolkit
+observed_at: 2026-12-11
+runtime:
+  image: nomadoor/kura-ai-toolkit@sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+  base_image: ostris/aitoolkit:0.14.1@sha256:7fc3a1e3e60b18ee8c9fa7bd2550089edd47b066116a1ee6f00a3813dc4279c8
+  embedded_commit: be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5
+  finite_gradient_patch_commit: d1985f9bf380b6ce1c409b7875e2d367df486e19
+  finite_gradient_patch_sha256: 53cd5a648e9cdcf1dd970a5b0798774e1ca9d0a9ae3a58114623fb2a39e5aaa2
+  packages: {torch: 2.13.0+cu130, torchvision: 0.28.0+cu130, diffusers: 0.39.0.dev0, transformers: 5.5.3, accelerate: 1.15.0}
+probe:
+  kind: registered-diffusion-class-imports
+  command: python -c "from toolkit.util import get_model as g; g.get_all_models()" (docker run --gpus all --network none), with the arch set as the union of LEGACY_ARCHS and each class's arch
+  selectors: [ideogram4, ideogram4.6, sensenova_u16, qwen35]
+observed:
+  registered_archs: 68
+  imported_model_classes: 57
+  failed_extension_imports: 0
+  arch_set_difference_from_kura: none (Kura's AI_TOOLKIT_PINNED_MODEL_ARCHS equals the image's set)
+scope: >-
+  Proves that the immutable patched 0.14.1 image contains and imports every registered
+  implementation, including ideogram4.6, sensenova_u16, and qwen35, and that the three Kura
+  source patches applied at build. It is not compile, launch, or optimizer-step evidence for
+  any training mode.
