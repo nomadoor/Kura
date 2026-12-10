@@ -1278,7 +1278,6 @@ class BackendSurfaceContractTests(unittest.TestCase):
         self.assertTrue(process["model"]["model_kwargs"]["rgba"])
 
     @posix_only(DATASET_IO)
-    @posix_only(DATASET_IO)
     def test_ai_toolkit_ideogram46_trains_text_to_image_and_up_to_three_references(self) -> None:
         adapter = "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors"
         for controls in ((), ("a.png",), ("a.png", "b.png", "c.png")):
@@ -1296,6 +1295,7 @@ class BackendSurfaceContractTests(unittest.TestCase):
             run = self._ai_toolkit_adapter_run("ideogram4.6", "ideogram-ai/Ideogram-4.6-dev")
             self._write_ai_toolkit_manifest_projection(run, Path(directory), target="sample.png", controls=("a.png", "b.png", "c.png", "d.png"))
 
+    @posix_only(DATASET_IO)
     def test_ai_toolkit_references_with_a_batch_above_one_are_refused_where_the_collator_fails(self) -> None:
         # The pinned collator raises when a batch mixes one-reference and several-reference samples,
         # and torch.cat fails on one raw-size reference per sample of different sizes
@@ -1323,6 +1323,7 @@ class BackendSurfaceContractTests(unittest.TestCase):
         # A model that resizes references to the target batches one reference per sample.
         project(*kontext, 2, single)
 
+    @posix_only(DATASET_IO)
     def test_ai_toolkit_projects_every_new_0_13_30_diffusion_architecture(self) -> None:
         cases = (
             ("flux3", "black-forest-labs/flux-3-image-klein-base", (), {}),
