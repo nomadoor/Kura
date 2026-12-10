@@ -28,7 +28,15 @@ from kura.media_types import frozen_suffixes
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from handoff_fixtures import freeze_fixture  # noqa: E402
 from tests.platform_support import DATASET_IO, posix_only
-from tests.backend_fixtures import with_required
+from tests.backend_fixtures import HF_MODEL_INFO_OFFLINE, with_required
+
+
+def setUpModule() -> None:
+    HF_MODEL_INFO_OFFLINE.start()
+
+
+def tearDownModule() -> None:
+    HF_MODEL_INFO_OFFLINE.stop()
 
 
 class BackendSurfaceContractTests(unittest.TestCase):
