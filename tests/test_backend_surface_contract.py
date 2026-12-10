@@ -1462,6 +1462,29 @@ class BackendSurfaceContractTests(unittest.TestCase):
             {key: value for key, value in by_role["base_model"].items() if key not in differing},
         )
 
+    @posix_only(DATASET_IO)
+    def test_ai_toolkit_training_adapter_with_an_accuracy_recovery_adapter_is_refused_at_compile(self) -> None:
+        # The pinned trainer refuses both adapters at start (toolkit/config_modules.py:1558-1561);
+        # compile refuses first, naming the two fields, because the training adapter is often the
+        # baseline's and not one the author wrote.
+        h3 = ("minimax_h3_image", "Comfy-Org/MiniMax-H3-Image")
+        recovery = "ostris/accuracy_recovery_adapters/minimax_h3_image_torchao_uint3.safetensors"
+        for native_model in ({"qtype": f"uint3|{recovery}"}, {"accuracy_recovery_adapter": recovery}):
+            for authored in ({}, {"assistant_lora_path": "someone/own-adapter/own_adapter.safetensors"}):
+                with self.subTest(native_model=native_model, authored=authored):
+                    run = self._ai_toolkit_adapter_run(*h3, native_config={"model": native_model}, **authored)
+                    with self.assertRaisesRegex(ValueError, r"accuracy recovery adapter.*assistant_lora_path: none"):
+                        self._ai_toolkit_adapter_outcome(run)
+            with self.subTest(native_model=native_model, authored="none"):
+                run = self._ai_toolkit_adapter_run(*h3, native_config={"model": native_model}, assistant_lora_path="none")
+                listed, model = self._ai_toolkit_adapter_outcome(run)
+                self.assertEqual(listed, [])
+                self.assertNotIn("assistant_lora_path", model)
+        # A plain qtype with the baseline's adapter compiles.
+        run = self._ai_toolkit_adapter_run(*h3, native_config={"model": {"qtype": "qfloat8"}})
+        listed, model = self._ai_toolkit_adapter_outcome(run)
+        self.assertEqual(len(listed), 1)
+
     def test_ai_toolkit_training_adapter_in_native_config_is_refused_naming_the_field(self) -> None:
         adapter = "ostris/minimax_h3_training_adapter/minimax_h3_image_training_adapter_v1.safetensors"
         run = self._ai_toolkit_adapter_run(
