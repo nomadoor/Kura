@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import patch
 
 from kura.backends.registry import get_backend
 
@@ -35,3 +36,8 @@ def with_required(backend: str, config: dict[str, Any]) -> dict[str, Any]:
         if applies and item.field not in filled:
             filled[item.field] = _TIMESTEP_SAMPLING[config["architecture"]] if item.field == "timestep_sampling" else _VALUES[item.field]
     return filled
+
+
+# The plan asks Hugging Face whether a trainer-downloaded repository is gated; tests that do not
+# test that answer as if the hub were unreachable, which never refuses, instead of calling it.
+HF_MODEL_INFO_OFFLINE = patch("kura.run_commands.plan._hf_model_info_probe", return_value={"status": "unreachable", "detail": "not probed in tests"})

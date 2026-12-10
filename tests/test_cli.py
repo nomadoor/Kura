@@ -60,7 +60,7 @@ from kura.tui import KuraMonitorApp, RunRow, _compact_path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from handoff_fixtures import freeze_fixture  # noqa: E402
-from tests.backend_fixtures import with_required
+from tests.backend_fixtures import HF_MODEL_INFO_OFFLINE, with_required
 from tests.platform_support import DATASET_IO, POSIX_PATHS, posix_only, small_local_reserve
 from tests.test_runpod_create_intent import _no_price_lookup
 from tests.user_config import isolate_user_config
@@ -95,9 +95,11 @@ def setUpModule() -> None:
     _RUNPOD_MARKS_OFF.start()
     _READINESS_OFF.start()
     _PREFLIGHT_DOCKER_DATA_OFF.start()
+    HF_MODEL_INFO_OFFLINE.start()
 
 
 def tearDownModule() -> None:
+    HF_MODEL_INFO_OFFLINE.stop()
     _PREFLIGHT_DOCKER_DATA_OFF.stop()
     _READINESS_OFF.stop()
     _RUNPOD_MARKS_OFF.stop()

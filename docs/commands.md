@@ -169,7 +169,12 @@ trainer downloads a Hugging Face one into
 already below `ai-toolkit-models/loras/`. A local file is mounted like any
 local model path on local Docker; a RunPod run forwards the path as written
 without uploading it, as it does a local `model.base`, so on RunPod name a
-Hugging Face adapter. Locks written before this list no adapter, and those runs
+Hugging Face adapter. When a trainer-downloaded selector (`model.base` or the
+adapter) names a gated Hugging Face repository, the plan and the launch preflight
+probe one of its files with the declared `HF_TOKEN` and refuse the run
+(`model-access`) when access is refused, before a container or a Pod starts; a
+selector the hub does not answer as a model repository is left to the trainer.
+Locks written before this list no adapter, and those runs
 loaded one only if `native_config.model.assistant_lora_path` named it. After the
 trainer ends, Kura lists every file under `MODELS_PATH` (path, size, and mtime,
 without dot-named entries) in `realizations/<id>.ai-toolkit-models.json`: the

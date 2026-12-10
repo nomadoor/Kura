@@ -23,10 +23,18 @@ from kura.provenance import artifact_pinning
 from kura.run_envelope import backend_config, common_recipe
 from kura.backends import BACKENDS
 from tests.platform_support import POSIX_PATHS, posix_only
-from tests.backend_fixtures import with_required
+from tests.backend_fixtures import HF_MODEL_INFO_OFFLINE, with_required
 
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+
+
+def setUpModule() -> None:
+    HF_MODEL_INFO_OFFLINE.start()
+
+
+def tearDownModule() -> None:
+    HF_MODEL_INFO_OFFLINE.stop()
 
 
 class AgentIndependentCliTests(unittest.TestCase):
