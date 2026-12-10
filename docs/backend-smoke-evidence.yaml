@@ -226,6 +226,25 @@ records:
     outcome: passed
     observed_at: '2026-11-20'
     artifact: smoke-evidence/2026-11-20-ai-toolkit-minimax-h3-image-runpod.yaml
+  - id: ai-toolkit-0.14.1-conformance-runpod-2026-12-11
+    backend: ai-toolkit
+    adapter_source:
+      kind: source-tree-sha256
+      value: 9bbb1b6149d6ffaa4ee5d645fb2777a53fd70735d0d1354342242fafa30e2f38
+    runtime_image:
+      kind: docker-image-digest
+      value: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    native_path:
+      architecture: sd1
+      executor: runpod
+      transfer: selected-files
+      scenario: conformance (fresh, split, and Resume runs on one item and on three items across epochs; a 12-step run with six step saves)
+      optimizer_steps: 12
+      training_state: enabled
+    evidence_kind: real-optimizer-step
+    outcome: passed
+    observed_at: '2026-12-11'
+    artifact: smoke-evidence/2026-12-11-ai-toolkit-0.14.1-conformance.yaml
   - id: ai-toolkit-0.14.1-conformance-docker-2026-12-11
     backend: ai-toolkit
     adapter_source:
