@@ -2,9 +2,15 @@
 
 ## Training
 
-- Not recorded yet: no Kura run of Ideogram 4.6 has completed an optimizer
-  step. Everything below is read from the pinned trainer's source and the
-  model's repositories, not observed in a run.
+- Recorded: text to image completed one real optimizer step on local Docker
+  (RTX 4090, 24 GB) and on RunPod (A40), and editing with one reference
+  completed one on RunPod (A40), each at 256x256 with one item, the baseline
+  settings, and the default training adapter; every saved LoRA tensor was
+  finite. A Pod ran about 5 to 8 minutes, model download included. Not
+  observed: two or three references, larger resolutions, peak memory, and
+  the quality of a trained LoRA; the lines below without a record are read
+  from the pinned trainer's source and the model's repositories.
+  source: evidence ai-toolkit-ideogram46-local-2026-12-11-0307, ai-toolkit-ideogram46-2026-12-11-0308, ai-toolkit-ideogram46-edit-2026-12-11-0308
 - Backend and model: AI-Toolkit `model_arch: ideogram4.6` with
   `model.base: ideogram-ai/Ideogram-4.6-dev`. It is one model for both
   modes: a dataset of image and caption trains text to image, and a dataset

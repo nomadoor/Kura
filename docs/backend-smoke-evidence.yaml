@@ -124,6 +124,62 @@ records:
     outcome: passed
     observed_at: '2026-11-24'
     artifact: smoke-evidence/2026-11-24-ai-toolkit-oom-patch-conformance.yaml
+  - id: ai-toolkit-ideogram46-local-2026-12-11-0307
+    backend: ai-toolkit
+    adapter_source:
+      kind: source-tree-sha256
+      value: 30bd98cf8ad4dc7166ad9e173afc4254f0feab5320681d623f40b74eaad577a7
+    runtime_image:
+      kind: docker-image-digest
+      value: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    native_path:
+      architecture: ideogram4.6
+      model_arch: ideogram4.6
+      executor: docker
+      dataset: real-smoke-image
+      optimizer_steps: 1
+    evidence_kind: real-optimizer-step
+    outcome: passed
+    observed_at: '2026-12-11'
+    artifact: smoke-evidence/2026-12-11-ai-toolkit-ideogram46.yaml
+  - id: ai-toolkit-ideogram46-2026-12-11-0308
+    backend: ai-toolkit
+    adapter_source:
+      kind: source-tree-sha256
+      value: 30bd98cf8ad4dc7166ad9e173afc4254f0feab5320681d623f40b74eaad577a7
+    runtime_image:
+      kind: docker-image-digest
+      value: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    native_path:
+      architecture: ideogram4.6
+      model_arch: ideogram4.6
+      executor: runpod
+      dataset: real-smoke-image
+      transfer: selected-files
+      optimizer_steps: 1
+    evidence_kind: real-optimizer-step
+    outcome: passed
+    observed_at: '2026-12-11'
+    artifact: smoke-evidence/2026-12-11-ai-toolkit-ideogram46.yaml
+  - id: ai-toolkit-ideogram46-edit-2026-12-11-0308
+    backend: ai-toolkit
+    adapter_source:
+      kind: source-tree-sha256
+      value: 30bd98cf8ad4dc7166ad9e173afc4254f0feab5320681d623f40b74eaad577a7
+    runtime_image:
+      kind: docker-image-digest
+      value: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    native_path:
+      architecture: ideogram4.6
+      model_arch: ideogram4.6
+      executor: runpod
+      dataset: real-smoke-image-control
+      transfer: selected-files
+      optimizer_steps: 1
+    evidence_kind: real-optimizer-step
+    outcome: passed
+    observed_at: '2026-12-11'
+    artifact: smoke-evidence/2026-12-11-ai-toolkit-ideogram46.yaml
   - id: ai-toolkit-minimax-h3-image-edit-a100-runpod-2026-11-20
     backend: ai-toolkit
     adapter_source:
