@@ -1650,6 +1650,17 @@ def compile_ai_toolkit(run: dict[str, Any], destination: Path) -> dict[str, Any]
     _apply_ai_toolkit_baseline(run, process)
     training_adapter = ai_toolkit_training_adapter(run)
     if training_adapter is not None:
+        recovery = process["model"].get("accuracy_recovery_adapter")
+        qtype = process["model"].get("qtype")
+        if recovery is not None or (isinstance(qtype, str) and "|" in qtype):
+            # The pinned trainer refuses the pair at start (toolkit/config_modules.py:1558-1561);
+            # the training adapter is often the baseline's, not one the author wrote.
+            raise ValueError(
+                f"AI-Toolkit cannot load an accuracy recovery adapter (native_config.model.qtype with '|' or "
+                f"accuracy_recovery_adapter) together with the training adapter {training_adapter['reference']!r} "
+                f"({training_adapter['selected_by']}); set backend.config.assistant_lora_path: none, or drop the "
+                "accuracy recovery adapter"
+            )
         process["model"]["assistant_lora_path"] = training_adapter["reference"]
     if override.get("resolution") is not None:
         for dataset in process.get("datasets", []):
