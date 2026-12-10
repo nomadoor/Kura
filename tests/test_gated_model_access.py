@@ -26,8 +26,8 @@ def _report(run: dict, executor: str = "runpod") -> list[dict]:
     )
 
 
-GATED = {"status": "ok", "gated": True, "siblings": ["README.md", "model_index.json", "transformer/a.safetensors"]}
-UNGATED = {"status": "ok", "gated": False, "siblings": ["README.md", "model_index.json"]}
+GATED = {"status": "ok", "gated": True}
+UNGATED = {"status": "ok", "gated": False}
 
 
 class GatedModelAccessTests(unittest.TestCase):
@@ -35,27 +35,27 @@ class GatedModelAccessTests(unittest.TestCase):
         for executor in ("docker", "runpod"):
             with self.subTest(executor=executor), \
                     patch.object(plan, "_hf_model_info_probe", return_value=GATED), \
-                    patch.object(plan, "_hf_file_size_probe", return_value={"status": "auth_error", "size_bytes": None, "detail": "HTTP 401"}) as head:
+                    patch.object(plan, "_hf_auth_check", return_value={"status": "auth_error", "detail": "HTTP 401"}) as head:
                 records = _report(_run("owner/gated-model"), executor)
             errors = [item for item in records if item["severity"] == "error"]
             self.assertEqual([item["check"] for item in errors], ["model-access"])
-            expected = plan._probe_failure_fact({"artifact": "owner/gated-model:model_index.json", "status": "auth_error", "detail": "HTTP 401"})
+            expected = plan._probe_failure_fact({"artifact": "owner/gated-model", "status": "auth_error", "detail": "HTTP 401"})
             self.assertEqual(errors[0]["fact"], expected)
-            # README.md of a gated repository is readable without access, so it proves nothing.
-            head.assert_called_once_with({"repo_id": "owner/gated-model", "filename": "model_index.json"})
+            # The repository is checked, not one file: README.md and LICENSE.md stay readable without access.
+            head.assert_called_once_with("owner/gated-model")
 
     def test_the_refusal_stops_the_launch_preflight(self) -> None:
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(plan, "docker_data_location", return_value=(None, "not measured in tests")), \
                 patch.object(plan, "_hf_model_info_probe", return_value=GATED), \
-                patch.object(plan, "_hf_file_size_probe", return_value={"status": "auth_error", "size_bytes": None, "detail": "HTTP 403"}):
+                patch.object(plan, "_hf_auth_check", return_value={"status": "auth_error", "detail": "HTTP 403"}):
             records = plan.collect_run_preflight(_run("owner/gated-model"), Path(directory), config={}, executor="runpod", download_estimate={"bytes": 0})
             with self.assertRaisesRegex(ValueError, "model-access: Hugging Face refused access to owner/gated-model"):
                 plan.enforce_preflight_errors(records)
 
     def test_gated_with_access_passes(self) -> None:
         with patch.object(plan, "_hf_model_info_probe", return_value=GATED), \
-                patch.object(plan, "_hf_file_size_probe", return_value={"status": "ok", "size_bytes": 10}):
+                patch.object(plan, "_hf_auth_check", return_value={"status": "ok", "detail": None}):
             records = _report(_run("owner/gated-model"))
         self.assertNotIn("error", {item["severity"] for item in records})
 
@@ -63,14 +63,14 @@ class GatedModelAccessTests(unittest.TestCase):
         for status in ("not_found", "auth_error", "unreachable", "http_error"):
             with self.subTest(status=status), \
                     patch.object(plan, "_hf_model_info_probe", return_value={"status": status, "detail": "x"}), \
-                    patch.object(plan, "_hf_file_size_probe") as head:
+                    patch.object(plan, "_hf_auth_check") as head:
                 records = _report(_run("owner/elsewhere"))
             self.assertNotIn("error", {item["severity"] for item in records})
             head.assert_not_called()
 
     def test_an_ungated_repository_gets_no_file_probe(self) -> None:
         with patch.object(plan, "_hf_model_info_probe", return_value=UNGATED) as info, \
-                patch.object(plan, "_hf_file_size_probe") as head:
+                patch.object(plan, "_hf_auth_check") as head:
             records = _report(_run("owner/open-model"))
         info.assert_called_once_with("owner/open-model")
         head.assert_not_called()
@@ -81,9 +81,9 @@ class GatedModelAccessTests(unittest.TestCase):
             return GATED if repo_id == "owner/adapter" else UNGATED
 
         with patch.object(plan, "_hf_model_info_probe", side_effect=info), \
-                patch.object(plan, "_hf_file_size_probe", return_value={"status": "auth_error", "size_bytes": None, "detail": "HTTP 401"}) as head:
+                patch.object(plan, "_hf_auth_check", return_value={"status": "auth_error", "detail": "HTTP 401"}) as head:
             records = _report(_run("owner/open-model", adapter="owner/adapter/sub/a.safetensors"))
-        head.assert_called_once_with({"repo_id": "owner/adapter", "filename": "sub/a.safetensors"})
+        head.assert_called_once_with("owner/adapter")
         self.assertIn("owner/adapter:sub/a.safetensors", next(item["fact"] for item in records if item["check"] == "model-access"))
 
     def test_local_paths_and_bare_names_are_not_probed(self) -> None:
@@ -94,7 +94,7 @@ class GatedModelAccessTests(unittest.TestCase):
 
 
 class ModelInfoProbeTests(unittest.TestCase):
-    def test_reads_gated_and_siblings_with_the_token_on_the_first_request_only(self) -> None:
+    def test_reads_gated_with_the_token_on_the_first_request_only(self) -> None:
         class Response:
             def __enter__(self):
                 return self
@@ -114,7 +114,7 @@ class ModelInfoProbeTests(unittest.TestCase):
         with patch.object(plan, "declared_secret", return_value="hf_secret"), \
                 patch.object(plan.urllib.request, "urlopen", side_effect=opened):
             result = plan._hf_model_info_probe("owner/gated-model")
-        self.assertEqual(result, {"status": "ok", "gated": True, "siblings": ["README.md", "model_index.json"]})
+        self.assertEqual(result, {"status": "ok", "gated": True})
         self.assertEqual(seen[0].full_url, "https://huggingface.co/api/models/owner/gated-model")
         self.assertEqual(seen[0].unredirected_hdrs.get("Authorization"), "Bearer hf_secret")
         self.assertNotIn("Authorization", seen[0].headers)
@@ -132,6 +132,21 @@ class ModelInfoProbeTests(unittest.TestCase):
 
         with patch.object(plan.urllib.request, "urlopen", return_value=Response()):
             self.assertFalse(plan._hf_model_info_probe("owner/open")["gated"])
+
+
+    def test_auth_check_reads_the_repository_endpoint_with_the_token(self) -> None:
+        seen = []
+
+        def refused(request, timeout):
+            seen.append(request)
+            raise plan.urllib.error.HTTPError(request.full_url, 401, "restricted", {}, None)
+
+        with patch.object(plan, "declared_secret", return_value="hf_secret"), \
+                patch.object(plan.urllib.request, "urlopen", side_effect=refused):
+            result = plan._hf_auth_check("owner/gated-model")
+        self.assertEqual(result, {"status": "auth_error", "detail": "HTTP 401"})
+        self.assertEqual(seen[0].full_url, "https://huggingface.co/api/models/owner/gated-model/auth-check")
+        self.assertEqual(seen[0].unredirected_hdrs.get("Authorization"), "Bearer hf_secret")
 
 
 if __name__ == "__main__":

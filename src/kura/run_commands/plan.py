@@ -315,22 +315,37 @@ def _hf_file_size_probe(item: dict[str, str], *, timeout_sec: int = 20) -> dict[
     return {"status": "ok", "size_bytes": size}
 
 
-def _hf_model_info_probe(repo_id: str, *, timeout_sec: int = 20) -> dict[str, Any]:
-    """Whether a Hugging Face model repository is gated, and its file names (public even when gated)."""
-    quoted_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo_id.split("/"))
-    request = bearer_request(f"https://huggingface.co/api/models/{quoted_repo}", declared_secret("HF_TOKEN"), method="GET")
+def _hf_hub_get(path: str, *, timeout_sec: int = 20) -> dict[str, Any]:
+    """GET one Hugging Face hub API path with the user's token: its JSON, or why there is none."""
+    request = bearer_request(f"https://huggingface.co/api/{path}", declared_secret("HF_TOKEN"), method="GET")
     try:
         with urllib.request.urlopen(request, timeout=timeout_sec) as response:
-            data = json.loads(response.read())
+            return {"status": "ok", "data": json.loads(response.read() or b"null")}
     except urllib.error.HTTPError as exc:
         status = "auth_error" if exc.code in (401, 403) else "not_found" if exc.code == 404 else "http_error"
         return {"status": status, "detail": f"HTTP {exc.code}"}
     except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
         return {"status": "unreachable", "detail": _safe_error(getattr(exc, "reason", exc))}
-    siblings = data.get("siblings") if isinstance(data, dict) else None
-    names = [item["rfilename"] for item in siblings or [] if isinstance(item, dict) and isinstance(item.get("rfilename"), str)]
+
+
+def _hf_model_info_probe(repo_id: str) -> dict[str, Any]:
+    """Whether a Hugging Face model repository is gated (public even when it is)."""
+    quoted_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo_id.split("/"))
+    answer = _hf_hub_get(f"models/{quoted_repo}")
+    if answer["status"] != "ok":
+        return answer
+    data = answer["data"]
     # `gated` is false, or the gating mode ("auto", "manual").
-    return {"status": "ok", "gated": bool(data.get("gated")) if isinstance(data, dict) else False, "siblings": names}
+    return {"status": "ok", "gated": bool(data.get("gated")) if isinstance(data, dict) else False}
+
+
+def _hf_auth_check(repo_id: str) -> dict[str, Any]:
+    """Whether this token may read a gated repository's files: the hub's auth-check answers 401 or
+    403 exactly when it may not. Gating covers the whole repository, and some files (README.md,
+    LICENSE.md) stay readable without access, so no single file is probed instead."""
+    quoted_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo_id.split("/"))
+    answer = _hf_hub_get(f"models/{quoted_repo}/auth-check")
+    return {"status": answer["status"], "detail": answer.get("detail")}
 
 
 def _trainer_download_access_failures(requirements: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -338,8 +353,8 @@ def _trainer_download_access_failures(requirements: list[dict[str, Any]]) -> lis
 
     A selector of the form owner/name[/file] is read as a Hugging Face repository; anything the
     hub does not answer as a readable model repository is left to the trainer, which may resolve
-    the selector to other files. One file is probed per gated repository: the named file, else the
-    first listed one other than a README (a gated repository's README is readable without access)."""
+    the selector to other files. AI-Toolkit takes no revision, so the repository's main is what it
+    reads."""
     failures = []
     for item in requirements:
         reference = item.get("runtime_reference")
@@ -352,12 +367,10 @@ def _trainer_download_access_failures(requirements: list[dict[str, Any]]) -> lis
         info = _hf_model_info_probe(repo_id)
         if info.get("status") != "ok" or not info.get("gated"):
             continue
-        filename = filename or next((name for name in info["siblings"] if PurePosixPath(name).name.lower() != "readme.md"), "")
-        if not filename:
-            continue
-        probe = _hf_file_size_probe({"repo_id": repo_id, "filename": filename})
-        if probe.get("status") == "auth_error":
-            failures.append({"artifact": f"{repo_id}:{filename}", "status": "auth_error", "detail": str(probe.get("detail") or "access refused")})
+        check = _hf_auth_check(repo_id)
+        if check.get("status") == "auth_error":
+            artifact = f"{repo_id}:{filename}" if filename else repo_id
+            failures.append({"artifact": artifact, "status": "auth_error", "detail": str(check.get("detail") or "access refused")})
     return failures
 
 
