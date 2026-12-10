@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from kura.run_commands import plan
 from kura.run_envelope import validate_train_run_fields
+from tests.backend_fixtures import HF_MODEL_INFO_OFFLINE
 
 
 def _ai_toolkit_run(**safety: object) -> dict:
@@ -28,9 +29,11 @@ _DOCKER_DATA_OFF = patch("kura.run_commands.plan.docker_data_location", return_v
 
 def setUpModule() -> None:
     _DOCKER_DATA_OFF.start()
+    HF_MODEL_INFO_OFFLINE.start()
 
 
 def tearDownModule() -> None:
+    HF_MODEL_INFO_OFFLINE.stop()
     _DOCKER_DATA_OFF.stop()
 
 

@@ -315,6 +315,52 @@ def _hf_file_size_probe(item: dict[str, str], *, timeout_sec: int = 20) -> dict[
     return {"status": "ok", "size_bytes": size}
 
 
+def _hf_model_info_probe(repo_id: str, *, timeout_sec: int = 20) -> dict[str, Any]:
+    """Whether a Hugging Face model repository is gated, and its file names (public even when gated)."""
+    quoted_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo_id.split("/"))
+    request = bearer_request(f"https://huggingface.co/api/models/{quoted_repo}", declared_secret("HF_TOKEN"), method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_sec) as response:
+            data = json.loads(response.read())
+    except urllib.error.HTTPError as exc:
+        status = "auth_error" if exc.code in (401, 403) else "not_found" if exc.code == 404 else "http_error"
+        return {"status": status, "detail": f"HTTP {exc.code}"}
+    except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
+        return {"status": "unreachable", "detail": _safe_error(getattr(exc, "reason", exc))}
+    siblings = data.get("siblings") if isinstance(data, dict) else None
+    names = [item["rfilename"] for item in siblings or [] if isinstance(item, dict) and isinstance(item.get("rfilename"), str)]
+    # `gated` is false, or the gating mode ("auto", "manual").
+    return {"status": "ok", "gated": bool(data.get("gated")) if isinstance(data, dict) else False, "siblings": names}
+
+
+def _trainer_download_access_failures(requirements: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The models a trainer downloads itself from a gated repository this token cannot read.
+
+    A selector of the form owner/name[/file] is read as a Hugging Face repository; anything the
+    hub does not answer as a readable model repository is left to the trainer, which may resolve
+    the selector to other files. One file is probed per gated repository: the named file, else the
+    first listed one other than a README (a gated repository's README is readable without access)."""
+    failures = []
+    for item in requirements:
+        reference = item.get("runtime_reference")
+        if item.get("acquisition") != "backend" or not isinstance(reference, str):
+            continue
+        parts = reference.split("/")
+        if len(parts) < 2 or not all(parts):
+            continue
+        repo_id, filename = "/".join(parts[:2]), "/".join(parts[2:])
+        info = _hf_model_info_probe(repo_id)
+        if info.get("status") != "ok" or not info.get("gated"):
+            continue
+        filename = filename or next((name for name in info["siblings"] if PurePosixPath(name).name.lower() != "readme.md"), "")
+        if not filename:
+            continue
+        probe = _hf_file_size_probe({"repo_id": repo_id, "filename": filename})
+        if probe.get("status") == "auth_error":
+            failures.append({"artifact": f"{repo_id}:{filename}", "status": "auth_error", "detail": str(probe.get("detail") or "access refused")})
+    return failures
+
+
 def _hf_file_size_bytes(item: dict[str, str], *, timeout_sec: int = 20) -> int | None:
     """Compatibility helper for callers that only need the measured size."""
     return _hf_file_size_probe(item, timeout_sec=timeout_sec).get("size_bytes")
@@ -447,6 +493,11 @@ def _model_download_preflight_report(
     if trainer_downloads:
         # A warning, not a refusal: locally the disk watch covers it.
         records.append(_preflight_record("model-acquisition", "warning", trainer_downloads, "run.yaml"))
+        # Refused here, before a container or a Pod starts, rather than by the trainer after it.
+        denied = _trainer_download_access_failures(requirements)
+        if denied:
+            extra = "" if len(denied) == 1 else f" and {len(denied) - 1} more"
+            records.append(_preflight_record("model-access", "error", _probe_failure_fact(denied[0], extra), "run.yaml"))
         if not any(item.get("acquisition") == "kura" for item in requirements):
             return records
     if not requirements and not any(download_estimate.get(key) for key in ("items", "unknown", "probe_failures", "bytes")):

@@ -7,6 +7,15 @@ from pathlib import Path
 
 from kura.paths import HF_CACHE_CONTAINER_PATH
 from kura.run_commands.plan import _model_download_preflight_report, _plan_requirements
+from tests.backend_fixtures import HF_MODEL_INFO_OFFLINE
+
+
+def setUpModule() -> None:
+    HF_MODEL_INFO_OFFLINE.start()
+
+
+def tearDownModule() -> None:
+    HF_MODEL_INFO_OFFLINE.stop()
 
 
 class BackendResolvedModelTests(unittest.TestCase):

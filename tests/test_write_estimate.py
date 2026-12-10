@@ -17,6 +17,7 @@ from kura.run_envelope import validate_train_run_fields, without_retired_train_r
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tests.test_resume_steps import ai_toolkit_run, musubi_run, sd_scripts_run  # noqa: E402
+from tests.backend_fixtures import HF_MODEL_INFO_OFFLINE
 
 MIB = 1024**2
 GIB = 1024**3
@@ -36,9 +37,11 @@ _DOCKER_DATA_OFF = patch("kura.run_commands.plan.docker_data_location", return_v
 
 def setUpModule() -> None:
     _DOCKER_DATA_OFF.start()
+    HF_MODEL_INFO_OFFLINE.start()
 
 
 def tearDownModule() -> None:
+    HF_MODEL_INFO_OFFLINE.stop()
     _DOCKER_DATA_OFF.stop()
 
 
