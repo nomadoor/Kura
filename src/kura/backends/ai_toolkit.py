@@ -47,9 +47,9 @@ AI_TOOLKIT_DATASET_OPTION_CAPABILITIES = {
 
 # The image digest is written once, in `kura.images.PINNED_IMAGES`.
 AI_TOOLKIT_PINNED_IMAGE = PINNED_IMAGES["ai-toolkit"]
-AI_TOOLKIT_PINNED_COMMIT = "bdd55603e05a7a59e8112c0a0623798754ce9b69"
+AI_TOOLKIT_PINNED_COMMIT = "be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5"
 
-# Registry snapshot from AI_TOOLKIT_PINNED_IMAGE (AI-Toolkit 0.13.43,
+# Registry snapshot from AI_TOOLKIT_PINNED_IMAGE (AI-Toolkit 0.14.1,
 # embedded commit AI_TOOLKIT_PINNED_COMMIT).
 # It is the union of
 # toolkit.util.get_model.LEGACY_ARCHS and the archs of get_model.get_all_models().
@@ -59,18 +59,18 @@ AI_TOOLKIT_PINNED_MODEL_ARCHS = frozenset({
     "ace_step_15", "ace_step_15_xl", "anima", "auraflow", "boogu_image", "boogu_image_edit",
     "chroma", "chroma_radiance", "cogview4", "ernie_image", "f-lite", "fibo2", "flex2", "flux",
     "flux2", "flux2_klein_4b", "flux2_klein_9b", "flux3", "flux_kontext", "hidream", "hidream_e1",
-    "hidream_o1", "ideogram4", "iris3b", "krea2", "ltx2", "ltx2.3", "ltx2.5", "lumina2",
+    "hidream_o1", "ideogram4", "ideogram4.6", "iris3b", "krea2", "ltx2", "ltx2.3", "ltx2.5", "lumina2",
     "mageflow", "mageflow_edit", "ming_image", "minimax_h3", "minimax_h3_image", "minimax_h3_omni",
     "minimax_h3_ref2va", "minimax_h3_vsa", "moss_image", "nucleus_image", "omnigen2", "p_h3_image",
-    "pixart", "pixart_sigma", "prx_pixel", "qwen25_omni", "qwen38",
+    "pixart", "pixart_sigma", "prx_pixel", "qwen25_omni", "qwen35", "qwen38",
     "qwen_image", "qwen_image_2", "qwen_image_edit", "qwen_image_edit_plus", "sd1", "sd2",
-    "sd3", "sdxl", "ssd", "vega", "wan21", "wan21_i2v", "wan22_14b",
+    "sd3", "sdxl", "sensenova_u16", "ssd", "vega", "wan21", "wan21_i2v", "wan22_14b",
     "wan22_14b_i2v", "wan22_5b", "yue2", "zeta_chroma", "zimage", "zimage_l2p",
 })
 # Every model_arch value Kura accepts: a pinned arch, or a UI entry name the trainer reads as one.
 AI_TOOLKIT_MODEL_ARCH_VALUES = tuple(sorted({*AI_TOOLKIT_PINNED_MODEL_ARCHS, *ui_entry_values(AI_TOOLKIT_PINNED_MODEL_ARCHS)}))
 
-# Pinned AI-Toolkit bdd55603, toolkit/data_loader.py:40-42. These
+# Pinned AI-Toolkit be3d3fa1, toolkit/data_loader.py:42-44. These
 # are the folder loader's exact lowercase extension lists.
 AI_TOOLKIT_IMAGE_SUFFIXES = frozenset({".jpeg", ".jpg", ".png", ".webp"})
 AI_TOOLKIT_VIDEO_SUFFIXES = frozenset({".avi", ".flv", ".m4v", ".mkv", ".mov", ".mp4", ".webm", ".wmv"})
@@ -146,7 +146,7 @@ AI_TOOLKIT_PROJECTION_PROFILES = {
         # The pinned flux3 reads every reference of a sample: get_noise_prediction unpacks the
         # loader's (B, N, C, H, W) stack into N references, and use_raw_control_images keeps each
         # unresized for _fit_reference to size by area (extensions_built_in/diffusion_models/flux3/
-        # flux3.py:114-115 and 515-539, pinned 0.13.43). Kura projects one reference because no
+        # flux3.py:114-115 and 515-539, pinned 0.14.1). Kura projects one reference because no
         # run has verified several.
         "architectures": ("flux3", "flux_kontext", "hidream_e1", "qwen_image_edit"),
         "shape": "image-control",
@@ -464,7 +464,7 @@ def _native_config_architecture(value: str) -> str:
     """The architecture the pinned trainer runs for a native_config.model.arch value.
 
     ModelConfig strips a display tag and maps flex1 to flux (toolkit/config_modules.py:776-781 at
-    bdd55603). backend.config.model_arch takes the listed values only, so this reads the escape hatch.
+    be3d3fa1). backend.config.model_arch takes the listed values only, so this reads the escape hatch.
     """
     architecture = value.split(":", 1)[0]
     return "flux" if architecture == "flex1" else architecture

@@ -21,7 +21,7 @@ PINNED_IMAGES: dict[str, str] = {
 # The build argument that selects each image's upstream source, and the value
 # the pinned image was built with. AI-Toolkit builds on the upstream image.
 BUILD_SOURCES: dict[str, tuple[str, str]] = {
-    "ai-toolkit": ("AI_TOOLKIT_IMAGE", "ostris/aitoolkit:0.13.43@sha256:ba3327cebd5aa9ad3f539c52a1c4fa30831d3365d12844deda9c9a14f61411c6"),
+    "ai-toolkit": ("AI_TOOLKIT_IMAGE", "ostris/aitoolkit:0.14.1@sha256:7fc3a1e3e60b18ee8c9fa7bd2550089edd47b066116a1ee6f00a3813dc4279c8"),
     "musubi-tuner": ("MUSUBI_TUNER_REF", "v0.3.6"),
     "sd-scripts": ("SD_SCRIPTS_REF", "690ea7f96c23182352ec63def76d431c6120bd2f"),
     "comfyui": ("COMFYUI_REF", "8713616fcc321624e306bbd36be5906203dcb0dc"),
