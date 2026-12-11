@@ -1,0 +1,37 @@
+schema_version: 1
+kind: conformance
+observed_at: '2026-12-11'
+executor: docker
+kura_commit: 9e160a8
+command: uv run python scripts/real_smoke.py conformance --workspace <workspace> --backend sd-scripts --backend musubi-tuner --yes; then --backend ai-toolkit --yes
+hardware:
+  local_gpu: NVIDIA GeForce RTX 4090 (24564 MiB)
+campaign: >-
+  The conformance scenario of docs/adr/promises-and-verification.md, section 2, on dev at 9e160a8
+  before the 0.10.0 release: every backend on local Docker. The RunPod pass of AI-Toolkit ran the
+  same day on the same image (2026-12-11-ai-toolkit-0.14.1-conformance.yaml), before the
+  Ideogram 4.6 projection and the gated-model check landed; neither touches the RunPod lifecycle.
+backends:
+  sd-scripts:
+    executor: docker
+    runtime_image_digest: sha256:6d5c9aa192aa57408f890fcd25507d993b94ae64ed5369b220d7afbba28ef3ea
+    adapter_source: 8001cecee17e165d919704fac1c04ea37077d670c9e7ef022a6e67b04fe8ffd8
+    runs: [20261211-1012_conf-sd-one-control_2b4e, 20261211-1012_conf-sd-one-control-2_5f2d, 20261211-1013_conf-sd-one-split_14e8, 20261211-1014_conf-sd-one-resume_3d92, 20261211-1014_conf-sd-multi-fresh_2378, 20261211-1015_conf-sd-multi-split_81ba, 20261211-1015_conf-sd-multi-resume_b604, 20261211-1016_conf-sd-multi-accum-2_6799, 20261211-1017_conf-sd-one-many-saves_6600]
+  ai-toolkit:
+    executor: docker
+    runtime_image_digest: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    adapter_source: 5deb9f4b08b4b1a8628506283bbcda89f62d06117cc2893161800a6cdac081da
+    runs: [20261211-1026_conf-ai-one-control_7aae, 20261211-1026_conf-ai-one-control-2_da7c, 20261211-1027_conf-ai-one-split_e8a5, 20261211-1027_conf-ai-one-resume_3cdb, 20261211-1028_conf-ai-multi-fresh_ffed, 20261211-1028_conf-ai-multi-split_6973, 20261211-1028_conf-ai-multi-resume_59a0, 20261211-1029_conf-ai-multi-accum-2_34b7, 20261211-1029_conf-ai-one-many-saves_50fd]
+  musubi-tuner:
+    executor: docker
+    runtime_image_digest: sha256:95ac80592fc5f717cf071a4420bfaee797eb19dece4d2101ebd33962fc3743a9
+    adapter_source: f2fa4e3d8af13403f9e48f27d82f66c82a5eb575efca8cc6d6bfc98910e8146a
+    runs: [20261211-1017_conf-musubi-one-control_e085, 20261211-1018_conf-musubi-one-control-2_85d0, 20261211-1020_conf-musubi-one-split_4e56, 20261211-1021_conf-musubi-one-resume_0f0a, 20261211-1021_conf-musubi-multi-fresh_1392, 20261211-1022_conf-musubi-multi-split_8c50, 20261211-1023_conf-musubi-multi-resume_6aa3, 20261211-1024_conf-musubi-one-many-saves_56e4]
+results:
+  P1: pass on every backend (sd-scripts and AI-Toolkit include accumulation 2)
+  P2: pass
+  P3: pass; AI-Toolkit and Musubi Tuner controls differ, so exact learned-state equality is not checkable there
+  P4: pass
+  P6: not run here; AI-Toolkit passed on RunPod the same day (2026-12-11-ai-toolkit-0.14.1-conformance.yaml)
+  P7: pass, including a 12-step run that keeps all six step saves on every backend
+  P8: pass

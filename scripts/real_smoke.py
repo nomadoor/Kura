@@ -342,6 +342,12 @@ SMOKES: dict[str, Smoke] = {
     "ai-toolkit-flux2-klein-4b": _aitk("flux2_klein_4b", "flux2_klein_4b", "black-forest-labs/FLUX.2-klein-base-4B"),
     "ai-toolkit-krea2": _aitk("krea2", "krea2", "krea/Krea-2-Raw"),
     "ai-toolkit-zimage": _aitk("zimage", "zimage", "Tongyi-MAI/Z-Image"),
+    # Ideogram 4.6: one model, text to image without references and editing with them; gated weights.
+    "ai-toolkit-ideogram46": _aitk("ideogram4.6", "ideogram4.6", "ideogram-ai/Ideogram-4.6-dev"),
+    "ai-toolkit-ideogram46-edit": _aitk("ideogram4.6", "ideogram4.6", "ideogram-ai/Ideogram-4.6-dev", CONTROL_DATASET),
+    "ai-toolkit-ideogram46-local": replace(
+        _aitk("ideogram4.6", "ideogram4.6", "ideogram-ai/Ideogram-4.6-dev"), executor="docker", gpu="gpu",
+    ),
 }
 
 

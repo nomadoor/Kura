@@ -6,7 +6,9 @@ lists the model selector values it accepts; `--arch <value>` prints that value's
 - **ai-toolkit** trains from `model.base`: a Hugging Face repository id (`owner/name`), which
   the trainer downloads, or, for a local Docker run, an absolute path as the container sees
   it (`/workspace/...` inside the workspace). `backend.config.model_arch` says what the
-  weights are.
+  weights are. For a gated repository the plan refuses the run until the user has accepted
+  its license on Hugging Face and stored `HF_TOKEN` (`kura secrets set HF_TOKEN`, run by the
+  user in their own terminal).
 - **sd-scripts** and **musubi-tuner** take their weights from `backend.config.model_paths`
   and `backend.config.model_downloads`; musubi-tuner can instead name a `model_bundle`, which
   downloads its own files and is never combined with `model_downloads`.

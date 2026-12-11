@@ -16,15 +16,16 @@
   `model.base: Comfy-Org/MiniMax-H3-Image`, from image and caption datasets.
   The baseline fills the upstream UI's pre-quantized load (`qtype: convrot8`,
   `qtype_te: nvfp4`) and its text-embedding and latent caches.
-  source: AI-Toolkit baseline entry `minimax_h3_image` (pinned commit bdd55603)
+  source: AI-Toolkit baseline entry `minimax_h3_image` (pinned commit be3d3fa1)
 - Editing: a dataset whose samples each have a target, one or more `control`
   images, and a caption trains it with references, passed in the item's
   order. The trainer keeps each reference at its own size and scales it to a
   short edge between 1024 and 2048 (`native_config.model.model_kwargs`
   `reference_min_short_edge` and `reference_max_short_edge` change the
   bounds); the text encoder sees it at a 1024 short edge. Samples may have
-  different numbers of references at batch size 1; at a larger batch the
-  trainer refuses a batch whose counts or reference sizes differ.
+  different numbers of references at batch size 1; at a larger batch Kura
+  refuses different counts, or one reference per sample, because the trainer
+  cannot batch them.
 - Recorded: editing with one reference completed one real optimizer step on
   RunPod on an A100 80 GB (2026-11-20), at 256×256 with the default training
   adapter; the container's memory peaked at about 81 GB. The same run on a
@@ -57,7 +58,7 @@
   upstream UI does (`network.network_kwargs.ignore_if_contains: [adaln_proj]`
   in `kura run plan`). A LoRA on those layers never trains: the model reads
   their weights directly, so the saved weights stay zero.
-  source: AI-Toolkit baseline entry `minimax_h3_image` (pinned commit bdd55603); minimax_h3 transformer.py `MiniMaxH3AdalnProj.forward`
+  source: AI-Toolkit baseline entry `minimax_h3_image` (pinned commit be3d3fa1); minimax_h3 transformer.py `MiniMaxH3AdalnProj.forward`
 - Training draws only the model's 6 sampling timesteps, each through its own
   output head, so `timestep_type` has no effect.
   source: AI-Toolkit commit 5b1670a (minimax_h3_image.py `get_train_scheduler`)

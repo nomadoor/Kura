@@ -315,6 +315,65 @@ def _hf_file_size_probe(item: dict[str, str], *, timeout_sec: int = 20) -> dict[
     return {"status": "ok", "size_bytes": size}
 
 
+def _hf_hub_get(path: str, *, timeout_sec: int = 20) -> dict[str, Any]:
+    """GET one Hugging Face hub API path with the user's token: its JSON, or why there is none."""
+    request = bearer_request(f"https://huggingface.co/api/{path}", declared_secret("HF_TOKEN"), method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_sec) as response:
+            return {"status": "ok", "data": json.loads(response.read() or b"null")}
+    except urllib.error.HTTPError as exc:
+        status = "auth_error" if exc.code in (401, 403) else "not_found" if exc.code == 404 else "http_error"
+        return {"status": status, "detail": f"HTTP {exc.code}"}
+    except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
+        return {"status": "unreachable", "detail": _safe_error(getattr(exc, "reason", exc))}
+
+
+def _hf_model_info_probe(repo_id: str) -> dict[str, Any]:
+    """Whether a Hugging Face model repository is gated (public even when it is)."""
+    quoted_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo_id.split("/"))
+    answer = _hf_hub_get(f"models/{quoted_repo}")
+    if answer["status"] != "ok":
+        return answer
+    data = answer["data"]
+    # `gated` is false, or the gating mode ("auto", "manual").
+    return {"status": "ok", "gated": bool(data.get("gated")) if isinstance(data, dict) else False}
+
+
+def _hf_auth_check(repo_id: str) -> dict[str, Any]:
+    """Whether this token may read a gated repository's files: the hub's auth-check answers 401 or
+    403 exactly when it may not. Gating covers the whole repository, and some files (README.md,
+    LICENSE.md) stay readable without access, so no single file is probed instead."""
+    quoted_repo = "/".join(urllib.parse.quote(part, safe="") for part in repo_id.split("/"))
+    answer = _hf_hub_get(f"models/{quoted_repo}/auth-check")
+    return {"status": answer["status"], "detail": answer.get("detail")}
+
+
+def _trainer_download_access_failures(requirements: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The models a trainer downloads itself from a gated repository this token cannot read.
+
+    A selector of the form owner/name[/file] is read as a Hugging Face repository; anything the
+    hub does not answer as a readable model repository is left to the trainer, which may resolve
+    the selector to other files. AI-Toolkit takes no revision, so the repository's main is what it
+    reads."""
+    failures = []
+    for item in requirements:
+        reference = item.get("runtime_reference")
+        if item.get("acquisition") != "backend" or not isinstance(reference, str):
+            continue
+        parts = reference.split("/")
+        if len(parts) < 2 or not all(parts):
+            continue
+        repo_id, filename = "/".join(parts[:2]), "/".join(parts[2:])
+        info = _hf_model_info_probe(repo_id)
+        if info.get("status") != "ok" or not info.get("gated"):
+            continue
+        check = _hf_auth_check(repo_id)
+        if check.get("status") == "auth_error":
+            artifact = f"{repo_id}:{filename}" if filename else repo_id
+            failures.append({"artifact": artifact, "status": "auth_error", "detail": str(check.get("detail") or "access refused")})
+    return failures
+
+
 def _hf_file_size_bytes(item: dict[str, str], *, timeout_sec: int = 20) -> int | None:
     """Compatibility helper for callers that only need the measured size."""
     return _hf_file_size_probe(item, timeout_sec=timeout_sec).get("size_bytes")
@@ -447,6 +506,11 @@ def _model_download_preflight_report(
     if trainer_downloads:
         # A warning, not a refusal: locally the disk watch covers it.
         records.append(_preflight_record("model-acquisition", "warning", trainer_downloads, "run.yaml"))
+        # Refused here, before a container or a Pod starts, rather than by the trainer after it.
+        denied = _trainer_download_access_failures(requirements)
+        if denied:
+            extra = "" if len(denied) == 1 else f" and {len(denied) - 1} more"
+            records.append(_preflight_record("model-access", "error", _probe_failure_fact(denied[0], extra), "run.yaml"))
         if not any(item.get("acquisition") == "kura" for item in requirements):
             return records
     if not requirements and not any(download_estimate.get(key) for key in ("items", "unknown", "probe_failures", "bytes")):

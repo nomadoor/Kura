@@ -1,0 +1,54 @@
+schema_version: 1
+kind: real-smoke
+observed_at: '2026-12-11'
+command: uv run python scripts/real_smoke.py prepare ai-toolkit-ideogram46-local ai-toolkit-ideogram46 ai-toolkit-ideogram46-edit; then kura run execute <run> --yes (RunPod with --max-lease 3h)
+runtime:
+  image: nomadoor/kura-ai-toolkit@sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+  embedded_commit: be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5
+  adapter_source: 30bd98cf8ad4dc7166ad9e173afc4254f0feab5320681d623f40b74eaad577a7
+model:
+  model_arch: ideogram4.6
+  base: 'ideogram-ai/Ideogram-4.6-dev (gated; baseline load: qtype and qtype_te convrot8, low_vram true), downloaded by the trainer'
+  training_adapter: 'ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors (the baseline default; the log shows "Loading assistant LoRA")'
+dataset:
+  resolution: 256x256
+  batch_size: 1
+runs:
+  - run_id: 20261211-0307_ai-toolkit-ideogram46-local_e06b
+    executor: docker
+    gpu: NVIDIA GeForce RTX 4090 (24564 MiB)
+    mode: text-to-image (real-smoke-image, 1 item)
+    optimizer_steps: 1
+    loss: 0.05531
+    output_bytes: 6665592
+    output_sha256: 0b9c720d142fa289ce9263b228b848180181b0409e723d8e9e28a803b1bcdbf0
+    lora_b_tensors: 204 (float16), all finite, all nonzero
+    wall_time: 10m 10s from container start to end, including the model download
+  - run_id: 20261211-0308_ai-toolkit-ideogram46_3f7e
+    executor: runpod
+    gpu: NVIDIA A40 SECURE, $0.59/h
+    mode: text-to-image (real-smoke-image, 1 item)
+    optimizer_steps: 1
+    loss: 0.05541
+    output_bytes: 6665584
+    output_sha256: e084a14339166587df43ee5dde2fd86d9781d60c62ce6e0746ccaaaf3601b83f
+    lora_b_tensors: 204 (float16), all finite, all nonzero
+    pod_time: 7m 47s from launch to deletion, about $0.08 (GPU price times Pod time; storage not included)
+    pod: deleted
+  - run_id: 20261211-0308_ai-toolkit-ideogram46-edit_5445
+    executor: runpod
+    gpu: NVIDIA A40 SECURE, $0.59/h
+    mode: editing with one reference (real-smoke-image-control, 1 item; the trainer config carries control_path control-0)
+    optimizer_steps: 1
+    loss: 0.05006
+    output_bytes: 6665592
+    output_sha256: 825355fbfc0bdb355d3215e7b870f501150e63117817858f77f718a8278a0da9
+    lora_b_tensors: 204 (float16), all finite, all nonzero
+    pod_time: 4m 39s from launch to deletion, about $0.05 (GPU price times Pod time; storage not included)
+    pod: deleted
+checks: [completed, one_step, entrypoint, output, finite_loss, published, input_postflight_matched, pod_stopped]
+scope: >-
+  One optimizer step each, at 256x256 with one item. It shows the model loads, the training adapter
+  attaches, a reference reaches the trainer, and the LoRA is saved and collected on both executors.
+  Not observed: two or three references, larger resolutions, quality of the trained LoRA, peak memory,
+  and editing on local Docker.

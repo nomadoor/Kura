@@ -1,0 +1,36 @@
+schema_version: 1
+kind: conformance
+observed_at: '2026-12-11'
+executor: docker and runpod
+command: uv run python scripts/real_smoke.py conformance --workspace <workspace> --backend ai-toolkit --yes; then the same with --runpod --gpu "NVIDIA A40" (the default cheaper GPUs had no stock)
+hardware:
+  local_gpu: NVIDIA GeForce RTX 4090 (24564 MiB)
+  runpod_gpus: NVIDIA A40 SECURE (9 Pods, $0.59/h)
+campaign: >-
+  The conformance scenario of docs/adr/promises-and-verification.md, section 2, on AI-Toolkit after
+  the image moved to 0.14.1 (embedded commit be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5) with
+  Kura's step-save, training-step OOM, and MiniMax-H3 finite-gradient patches applied, run on the
+  branch feat/ai-toolkit-0.14.1.
+backends:
+  ai-toolkit:
+    executor: docker
+    model: hf-internal-testing/tiny-stable-diffusion-pipe (sd1)
+    runtime_image_digest: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    adapter_source: 9bbb1b6149d6ffaa4ee5d645fb2777a53fd70735d0d1354342242fafa30e2f38
+    runs: [20261211-0256_conf-ai-one-control_e341, 20261211-0257_conf-ai-one-control-2_d2e6, 20261211-0257_conf-ai-one-split_42a9, 20261211-0258_conf-ai-multi-fresh_a1f3, 20261211-0258_conf-ai-one-resume_460b, 20261211-0259_conf-ai-multi-accum-2_1e7e, 20261211-0259_conf-ai-multi-resume_4c4d, 20261211-0259_conf-ai-multi-split_293d, 20261211-0300_conf-ai-one-many-saves_7a19]
+  ai-toolkit-runpod:
+    executor: runpod
+    model: hf-internal-testing/tiny-stable-diffusion-pipe (sd1)
+    runtime_image_digest: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    adapter_source: 9bbb1b6149d6ffaa4ee5d645fb2777a53fd70735d0d1354342242fafa30e2f38
+    runs: [20261211-0422_conf-ai-one-control_86a9, 20261211-0424_conf-ai-one-control-2_35f9, 20261211-0426_conf-ai-one-split_a374, 20261211-0429_conf-ai-one-resume_fbc3, 20261211-0434_conf-ai-multi-fresh_d299, 20261211-0436_conf-ai-multi-split_6efd, 20261211-0441_conf-ai-multi-resume_b3db, 20261211-0443_conf-ai-multi-accum-2_5824, 20261211-0445_conf-ai-one-many-saves_cc5f]
+    pod_minutes: about 24 across 9 Pods run one after another (04:22 to 04:47), at most about $0.24 GPU
+    pods_left: none (every run's stop record says deleted)
+results:
+  P1: pass on both executors (including gradient accumulation 2)
+  P2: pass
+  P3: pass; step count equals the controls; the two controls differ, so exact learned-state equality is not checkable
+  P4: pass
+  P6: pass on RunPod (every Pod deleted after collection); not run on local Docker
+  P7: pass, including a 12-step run that keeps all six step saves
+  P8: pass on local Docker; not run on RunPod

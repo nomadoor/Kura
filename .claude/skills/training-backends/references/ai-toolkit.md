@@ -24,7 +24,9 @@ Use this reference only for `backend.name: ai-toolkit`.
   (authored `backend.config.assistant_lora_path`, else the baseline entry's,
   else none; `none` loads no adapter), and the requirement list (role
   `training_adapter`) and the native config both read it there.
-  `native_config.model.assistant_lora_path` is refused.
+  `native_config.model.assistant_lora_path` is refused. Compile refuses a
+  training adapter together with an accuracy recovery adapter (a `qtype`
+  with `|`, or `accuracy_recovery_adapter`), which the trainer refuses at start.
 - After a pin upgrade, regenerate the baseline with
   `uv run python scripts/extract_ai_toolkit_baseline.py` and review its diff.
 - Keep Hugging Face cache paths configurable and inside the mounted workspace.

@@ -18,6 +18,7 @@ from kura.backends.sd_scripts import command_sd_scripts
 from kura.run_commands.common import backend_command_lock
 from kura.training_artifacts import training_state_capture_required, training_state_contract, training_state_managed
 from tests.test_sd_scripts_backend import base_run
+from tests.backend_fixtures import HF_MODEL_INFO_OFFLINE
 
 SD_SCRIPTS_KINDS = (("sd15", "lora"), ("sdxl", "lora"), ("flux1", "lora"), ("anima", "lora"), ("anima", "controlnet_lllite"))
 
@@ -50,6 +51,14 @@ ALL_BACKEND_RUNS = (
     ("ai-toolkit prodigy", lambda: _ai_toolkit(optimizer_type="prodigy"), lambda argv: "state_root" in argv),
     ("musubi flux2", _musubi, lambda argv: "--save_state" in argv),
 )
+
+
+def setUpModule() -> None:
+    HF_MODEL_INFO_OFFLINE.start()
+
+
+def tearDownModule() -> None:
+    HF_MODEL_INFO_OFFLINE.stop()
 
 
 class OneRuleTests(unittest.TestCase):
