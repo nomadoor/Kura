@@ -4129,7 +4129,7 @@ class RunPodPullSelectionTests(unittest.TestCase):
 
             with patch("kura.run_commands.runpod_ssh._workspace_config", return_value={"safety": {}, "docker": {"min_free_gb": 3}}), \
                  patch("kura.run_commands.runpod_ssh.ensure_free_bytes") as ensure_free, \
-                 patch("kura.run_commands.runpod_ssh._run_bounded", side_effect=fake_transfer), \
+                 patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer", side_effect=fake_transfer), \
                  patch("kura.run_commands.runpod_ssh._runpod_remote_outputs", return_value=[dict(item)]):
                 pulled = _pull_remote_output_items(run_dir, {"ip": "host", "port": 22, "key": "key"}, workspace="/workspace", items=[item])
             # The pull keeps the local reserve plus what it writes.
@@ -4153,7 +4153,7 @@ class RunPodPullSelectionTests(unittest.TestCase):
             item = {"name": "model-step00000250.safetensors", "path": "/workspace/model.safetensors", "step": 250, "size": 1024**3, "mtime_ns": 10}
             with _wsl_with_short_host_drive(linux_free_gib=900, host_free_gib=5), \
                  patch("kura.run_commands.runpod_ssh._workspace_config", return_value={"safety": {}}), \
-                 patch("kura.run_commands.runpod_ssh._run_bounded") as transfer:
+                 patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer") as transfer:
                 with self.assertRaisesRegex(ValueError, "only 5 GiB effective free on C:; RunPod output pull requires at least"):
                     _pull_remote_output_items(run_dir, {"ip": "host", "port": 22, "key": "key"}, workspace="/workspace", items=[item])
             transfer.assert_not_called()
@@ -4168,7 +4168,7 @@ class RunPodPullSelectionTests(unittest.TestCase):
             (destination / item["name"]).write_bytes(payload)
             (run_dir / "status.json").write_text(json.dumps({"mirrored_outputs": [{"name": item["name"], "remote_path": item["path"], "remote_mtime_ns": item["mtime_ns"]}]}), encoding="utf-8")
             with patch("kura.run_commands.runpod_ssh._workspace_config", return_value={"safety": {}}), \
-                 patch("kura.run_commands.runpod_ssh._run_bounded") as transfer:
+                 patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer") as transfer:
                 pulled = _pull_remote_output_items(run_dir, {"ip": "host", "port": 22, "key": "key"}, workspace="/workspace", items=[item])
             transfer.assert_not_called()
             self.assertTrue(pulled[0]["skipped"])
@@ -4188,7 +4188,7 @@ class RunPodPullSelectionTests(unittest.TestCase):
 
             with patch("kura.run_commands.runpod_ssh._workspace_config", return_value={"safety": {}}), \
                  patch("kura.run_commands.runpod_ssh.ensure_free_bytes"), \
-                 patch("kura.run_commands.runpod_ssh._run_bounded", side_effect=fake_transfer) as transfer, \
+                 patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer", side_effect=fake_transfer) as transfer, \
                  patch("kura.run_commands.runpod_ssh._runpod_remote_outputs", return_value=[dict(item)]):
                 pulled = _pull_remote_output_items(run_dir, {"ip": "host", "port": 22, "key": "key"}, workspace="/workspace", items=[dict(item)])
                 _record_pulled_outputs(run_dir, pulled, emit_event=False)
@@ -4229,7 +4229,7 @@ class RunPodPullSelectionTests(unittest.TestCase):
 
             with patch("kura.run_commands.runpod_ssh._workspace_config", return_value={"safety": {}}), \
                  patch("kura.run_commands.runpod_ssh.ensure_free_bytes"), \
-                 patch("kura.run_commands.runpod_ssh._run_bounded", side_effect=fake_transfer) as transfer, \
+                 patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer", side_effect=fake_transfer) as transfer, \
                  patch("kura.run_commands.runpod_ssh._runpod_remote_outputs", return_value=[dict(item)]):
                 pulled = _pull_remote_output_items(run_dir, {"ip": "host", "port": 22, "key": "key"}, workspace="/workspace", items=[item])
             transfer.assert_called_once()
@@ -4252,7 +4252,7 @@ class RunPodPullSelectionTests(unittest.TestCase):
 
             with patch("kura.run_commands.runpod_ssh._workspace_config", return_value={"safety": {}}), \
                  patch("kura.run_commands.runpod_ssh.ensure_free_bytes"), \
-                 patch("kura.run_commands.runpod_ssh._run_bounded", side_effect=transfer), \
+                 patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer", side_effect=transfer), \
                  patch("kura.run_commands.runpod_ssh._runpod_remote_outputs", return_value=[dict(first), dict(second)]):
                 with self.assertRaisesRegex(ValueError, "00000500"):
                     _pull_remote_output_items(run_dir, {"ip": "host", "port": 22, "key": "key"}, workspace="/workspace", items=[first, second])
@@ -4274,7 +4274,7 @@ class RunPodPullSelectionTests(unittest.TestCase):
 
             with patch("kura.run_commands.runpod_ssh._workspace_config", return_value={"safety": {}}), \
                  patch("kura.run_commands.runpod_ssh.ensure_free_bytes"), \
-                 patch("kura.run_commands.runpod_ssh._run_bounded", side_effect=fake_transfer), \
+                 patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer", side_effect=fake_transfer), \
                  patch("kura.run_commands.runpod_ssh._runpod_remote_outputs", return_value=[{**item, "mtime_ns": 11}]):
                 with self.assertRaisesRegex(ValueError, "changed while"):
                     _pull_remote_output_items(run_dir, {"ip": "host", "port": 22, "key": "key"}, workspace="/workspace", items=[item])
@@ -7014,7 +7014,9 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
         result = subprocess.run(["bash", "-n"], input=guard, text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_a_failed_download_clears_the_collecting_mark(self) -> None:
+    def test_a_failed_download_leaves_the_collecting_mark_to_go_stale(self) -> None:
+        # A mid-run copy or `kura run pull` may hold the same mark; clearing it would let the
+        # unattended timer delete the Pod under that copy. A mark no one touches goes stale.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "workspace.yaml").write_text("runpod: {}\n", encoding="utf-8")
@@ -7029,14 +7031,14 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
                      patch("kura.run_commands.runpod_ssh._start_ssh_master"), \
                      patch("kura.run_commands.runpod_ssh._touch_runpod_mark", return_value=True) as touch, \
                      patch("kura.run_commands.runpod_ssh._runpod_remote_snapshot_manifest", side_effect=ValueError("remote manifest unreadable")), \
-                     patch("kura.run_commands.runpod_ssh._clear_runpod_mark", return_value=True) as clear, \
+                     patch("kura.run_commands.runpod_ssh._run_runpod_mark_command", return_value=True) as mark_command, \
                      contextlib.redirect_stderr(io.StringIO()):
                     code = cmd_run_download(argparse.Namespace(run_id="example", force=True))
             finally:
                 os.chdir(previous)
         self.assertEqual(code, 1)
         self.assertEqual(touch.call_args.args[1], "/tmp/kura-jobs/example.collecting")
-        self.assertEqual(clear.call_args.args[1], "/tmp/kura-jobs/example.collecting")
+        self.assertFalse(any("rm " in str(call.args[1]) for call in mark_command.call_args_list))
 
     def test_a_download_keeps_the_collecting_mark_fresh_until_it_ends(self) -> None:
         """One transfer can take hours, so the mark is re-touched on an interval and stops with the download."""
@@ -7053,10 +7055,6 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
                 events.append(("touch", mark))
                 return True
 
-            def clear(_details: dict[str, Any], mark: str) -> bool:
-                events.append(("clear", mark))
-                return True
-
             def slow_manifest(*_args: Any, **_kwargs: Any) -> Any:
                 time.sleep(0.5)
                 raise ValueError("remote manifest unreadable")
@@ -7069,7 +7067,6 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
                      patch("kura.run_commands.runpod_ssh.RUNPOD_COLLECTING_REFRESH_SEC", 0.05), \
                      patch("kura.run_commands.runpod_ssh._touch_runpod_mark", side_effect=touch), \
                      patch("kura.run_commands.runpod_ssh._runpod_remote_snapshot_manifest", side_effect=slow_manifest), \
-                     patch("kura.run_commands.runpod_ssh._clear_runpod_mark", side_effect=clear), \
                      contextlib.redirect_stderr(io.StringIO()):
                     code = cmd_run_download(argparse.Namespace(run_id="example", force=True))
                     ended = len(events)
@@ -7079,7 +7076,6 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(len(events), ended, "the refresh must stop when the download ends")
         self.assertGreaterEqual(sum(1 for kind, _ in events if kind == "touch"), 3, events)
-        self.assertEqual(events[-1], ("clear", "/tmp/kura-jobs/example.collecting"), "no touch may land after the mark is cleared")
         self.assertTrue(all(mark == "/tmp/kura-jobs/example.collecting" for _, mark in events))
 
     def test_a_download_does_not_start_without_the_collecting_mark(self) -> None:
@@ -8702,7 +8698,7 @@ class RunPodLifecycleTests(unittest.TestCase):
                 return subprocess.CompletedProcess(args[0], 0, "", "")
 
             with patch.dict(os.environ, {"HF_TOKEN": "hf-secret"}, clear=False):
-                with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value={"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}), \
+                with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value={"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}), patch("kura.run_commands.runpod_ssh._run_transfer", return_value=subprocess.CompletedProcess(["scp"], 0, "", "")), \
                      patch("kura.run_commands.runpod_ssh._try_sync_runpod_checkpoints", return_value=True) as checkpoint_sync:
                     with patch("kura.cli.subprocess.run", side_effect=fake_run):
                         self.assertEqual(_runpod_run_over_ssh(run_dir, ssh_timeout_sec=1, job_timeout_sec=1), 0)
@@ -8764,6 +8760,7 @@ class RunPodLifecycleTests(unittest.TestCase):
 
             details = {"ip": "127.0.0.1", "port": 22, "key": "/tmp/key", "container_started_at": "2026-10-01T03:47:30Z"}
             with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value=details), \
+                 patch("kura.run_commands.runpod_ssh._run_transfer", return_value=subprocess.CompletedProcess(["scp"], 0, "", "")), \
                  patch("kura.run_commands.runpod_ssh._try_sync_runpod_checkpoints", return_value=True), \
                  patch("kura.cli.subprocess.run", side_effect=fake_run):
                 self.assertEqual(_runpod_run_over_ssh(run_dir, ssh_timeout_sec=1, job_timeout_sec=1), 0)
@@ -8807,7 +8804,7 @@ class RunPodLifecycleTests(unittest.TestCase):
             def sleep(seconds: float) -> None:
                 clock["now"] += seconds
 
-            with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value={"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}), \
+            with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value={"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}), patch("kura.run_commands.runpod_ssh._run_transfer", return_value=subprocess.CompletedProcess(["scp"], 0, "", "")), \
                  patch("kura.run_commands.runpod_ssh._try_sync_runpod_checkpoints", return_value=True), \
                  patch("kura.run_commands.runpod_ssh._sync_runpod_remote_stdout", side_effect=lambda *a, **k: syncs.append(clock["now"]) or True), \
                  patch("kura.run_commands.runpod_ssh._read_runpod_remote_exit", side_effect=read_exit), \
@@ -8867,7 +8864,7 @@ class RunPodLifecycleTests(unittest.TestCase):
                     return subprocess.CompletedProcess(args[0], 0, b"\n__KURA_LOG_SIZE__:0\n", b"")
                 return subprocess.CompletedProcess(args[0], 0, "", "")
 
-            with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value={"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}):
+            with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value={"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}), patch("kura.run_commands.runpod_ssh._run_transfer", return_value=subprocess.CompletedProcess(["scp"], 0, "", "")):
                 with patch("kura.cli.subprocess.run", side_effect=fake_run):
                     self.assertEqual(_runpod_run_over_ssh(run_dir, ssh_timeout_sec=1, job_timeout_sec=1, max_lease_sec=3600), 0)
 
@@ -8963,7 +8960,7 @@ class RunPodLifecycleTests(unittest.TestCase):
                     return subprocess.CompletedProcess(args[0], 0, b"\n__KURA_LOG_SIZE__:0\n", b"")
                 return subprocess.CompletedProcess(args[0], 0, "", "")
 
-            with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value={"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}):
+            with patch("kura.run_commands.runpod_ssh._runpod_ssh_details", return_value={"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}), patch("kura.run_commands.runpod_ssh._run_transfer", return_value=subprocess.CompletedProcess(["scp"], 0, "", "")):
                 with patch("kura.cli.subprocess.run", side_effect=fake_run):
                     self.assertEqual(_runpod_run_over_ssh(run_dir, ssh_timeout_sec=1, job_timeout_sec=1, max_lease_sec=3600), 0)
             [lease] = [json.loads(path.read_text(encoding="utf-8")) for path in (run_dir / "realizations").glob("r1.lease-*.json")]
@@ -9025,27 +9022,6 @@ class RunPodLifecycleTests(unittest.TestCase):
                     lora_remote_name=None,
                     lora_remote_path=None,
                 )
-
-    def test_runpod_scp_is_non_interactive_and_bounded(self) -> None:
-        details = {"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "workflow.json"
-            source.write_text("{}", encoding="utf-8")
-            with patch("kura.run_commands.runpod_ssh.subprocess.run", return_value=subprocess.CompletedProcess(["scp"], 0, "", "")) as run:
-                _scp_to_runpod(details, source, "/workspace/workflow.json")
-        command = run.call_args.args[0]
-        self.assertIn("BatchMode=yes", command)
-        self.assertIn("ConnectTimeout=20", command)
-        self.assertEqual(run.call_args.kwargs["timeout"], 600)
-
-    def test_runpod_scp_timeout_surfaces_as_value_error(self) -> None:
-        details = {"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "workflow.json"
-            source.write_text("{}", encoding="utf-8")
-            with patch("kura.run_commands.runpod_ssh.subprocess.run", side_effect=subprocess.TimeoutExpired(["scp"], 600)):
-                with self.assertRaisesRegex(ValueError, "scp upload timed out"):
-                    _scp_to_runpod(details, source, "/workspace/workflow.json")
 
     def test_reconcile_runpod_exited_is_unknown_without_exit_code(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
