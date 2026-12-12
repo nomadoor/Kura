@@ -67,6 +67,17 @@ loses little, while losing a 24-hour run is severe.
   that dies mid-way (the PC sleeps, the runner is killed) leaves a stale mark,
   which counts as no collection, so the timer still deletes the Pod instead of
   leaving it to the lease.
+- A copy from the Pod while training still runs (the checkpoint and
+  training-state mirror) holds the same mark (amended 2026-12-13), so training
+  that ends during a long copy does not start a wait that deletes the Pod under
+  it. The copy stops touching the mark when it ends; the mark then protects the
+  Pod for ten more minutes, which covers the follower noticing the exit and the
+  terminal collection marking the Pod again.
+- Elapsed time never ends a transfer to or from the Pod (amended 2026-12-13):
+  a slow link is not a dead one. ssh keepalives end a connection the Pod stopped
+  answering (about five minutes), the lease bounds the rest, and a stop request
+  ends an upload to the Pod but lets a copy from it finish, since a stop deletes
+  the Pod. Commands that move no data keep their own short limit.
 
 **Optional relay storage: not adopted (2026-10-08)**
 

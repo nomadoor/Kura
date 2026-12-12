@@ -815,6 +815,10 @@ def cmd_run_status(args: argparse.Namespace) -> int:
             "last_observed_at": (status.get("latest_observation") or {}).get("observed_at"),
             "status_updated_at": _modified_at(run_dir / "status.json"),
         }
+        from kura.monitor import upload_activity
+
+        if upload := upload_activity(run_dir, status):
+            summary["upload"] = upload
         quiet_since = run_quiet_since(run_dir, status)
         if quiet_since is not None:
             summary["quiet_minutes"] = max(0, int((datetime.now().astimezone() - quiet_since).total_seconds() // 60))

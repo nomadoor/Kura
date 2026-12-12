@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -207,7 +208,7 @@ class StatePublicationParityTests(unittest.TestCase):
                 "marked_step": 1200,
                 "files": [{"path": "model.safetensors", "size": 1, "mtime_ns": 1}],
             }
-            with patch.object(runpod_ssh, "_run_bounded", side_effect=AssertionError("a published state must not be copied again")), \
+            with patch.object(runpod_ssh, "_holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch.object(runpod_ssh, "_run_transfer", side_effect=AssertionError("a published state must not be copied again")), \
                     patch.object(runpod_ssh, "state_logical_step", wraps=training_artifacts.state_logical_step) as owner:
                 items = _pull_remote_training_state_items(
                     run_dir, {"ip": "example", "port": 22, "key": root / "key"}, workspace="/workspace", items=[item],
@@ -313,7 +314,7 @@ class StatePublicationParityTests(unittest.TestCase):
                             (destination / path.name).write_bytes(path.read_bytes())
                         return subprocess.CompletedProcess(command, 0, "", "")
 
-                    with patch.object(runpod_ssh, "_run_bounded", side_effect=fake_scp), patch.object(
+                    with patch.object(runpod_ssh, "_holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch.object(runpod_ssh, "_run_transfer", side_effect=fake_scp), patch.object(
                         runpod_ssh, "_runpod_remote_training_states", return_value=deepcopy(listing),
                     ), patch.object(runpod_ssh, "_workspace_config", return_value={"docker": small_local_reserve()}):
                         items = _pull_remote_training_state_items(

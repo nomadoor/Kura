@@ -25,7 +25,7 @@ def _inventory(workspace: Path, run_id: str) -> list[str]:
         body = script.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
         return subprocess.run([sys.executable, "-c", body], check=False, text=True, capture_output=True)
 
-    with patch.object(runpod_ssh, "_ssh_base", return_value=[]), patch.object(runpod_ssh, "_run_bounded", side_effect=run_on_this_host):
+    with patch.object(runpod_ssh, "_ssh_base", return_value=[]), patch.object(runpod_ssh, "_run_transfer", side_effect=run_on_this_host):
         return [item["path"] for item in runpod_ssh._runpod_remote_snapshot_manifest({}, workspace=workspace.as_posix(), run_id=run_id)]
 
 

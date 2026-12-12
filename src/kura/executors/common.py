@@ -513,7 +513,8 @@ def launch_started_at(directory: Path, realization_id: str) -> datetime:
 
 
 # Launch timing is diagnostic: each realization gets an append-only
-# `<id>.phases.jsonl`, one line per boundary the controller observes. A lost
+# `<id>.phases.jsonl`, one line per boundary the controller observes, plus an
+# `upload_progress` line (bytes sent) when an upload to a Pod grows. A lost
 # line costs a measurement, never the run, so writes only warn on failure.
 LAUNCH_PHASE_SEGMENTS: tuple[tuple[str, str, str], ...] = (
     ("startup", "pod_create_requested", "ssh_ready"),
