@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from kura.executors.common import DEFAULT_MAX_LEASE_SEC, can_start, start_refusal
+from kura.executors.common import DEFAULT_MAX_LEASE_SEC, can_start, format_seconds, start_refusal
 from kura.yamlio import YAMLError
 from kura.secrets import bearer_request, declared_secret
 from kura.backends import get_backend, validate_backend_config
@@ -1506,6 +1506,18 @@ def _append_mapping(lines: list[str], mapping: dict[str, Any], *, indent: int = 
         _append_kv(lines, key, value, indent=indent)
 
 
+# Kura cannot know the user's upload speed, so the plan shows the upload time at two example speeds.
+UPLOAD_EXAMPLE_MBPS = (50, 10)
+
+
+def _upload_time(tar_bytes: Any) -> str | None:
+    """How long sending the archive takes at example speeds; the Pod bills for that time too."""
+    if isinstance(tar_bytes, bool) or not isinstance(tar_bytes, int) or tar_bytes <= 0:
+        return None
+    times = ", ".join(f"{format_seconds(tar_bytes * 8 / (mbps * 1_000_000))} at {mbps} Mbps" for mbps in UPLOAD_EXAMPLE_MBPS)
+    return f"{times}; the Pod bills at its GPU price while it uploads"
+
+
 def _format_bytes(value: Any) -> str:
     if value is None:
         return "unknown"
@@ -1733,6 +1745,7 @@ def format_run_plan(payload: dict[str, Any]) -> str:
             _append_kv(lines, "tar", _format_bytes(transfer.get("tar_bytes")), indent=4)
             _append_kv(lines, "local_stage_free", _format_bytes(transfer.get("local_stage_free_bytes")), indent=4)
             _append_kv(lines, "pod_peak", _format_bytes(transfer.get("remote_peak_bytes")), indent=4)
+            _append_kv(lines, "upload_time", _upload_time(transfer.get("tar_bytes")), indent=4)
         for check in dataset_input.get("runtime_checks", []):
             if not isinstance(check, dict):
                 continue

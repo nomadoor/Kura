@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import stat
 import tarfile
+import tempfile
 import threading
 import time
 import urllib.error
@@ -49,14 +51,127 @@ from kura.training_artifacts import checkpoint_step, frozen_resume_steps, logica
 from kura.runtime_io import validated_write_roots
 
 
-RUNPOD_TRANSFER_TIMEOUT_SEC = 600
+# An ssh command that moves no run data (mkdir, a secret install, a job start) answers in seconds;
+# this bounds one that hangs. Anything whose time grows with bytes goes through `_run_transfer`.
+RUNPOD_SSH_COMMAND_TIMEOUT_SEC = 600
+# How often a transfer looks for a stop request, and how often the training upload samples what it sent.
+TRANSFER_POLL_SEC = 2.0
+UPLOAD_PROGRESS_INTERVAL_SEC = 60.0
+UPLOAD_PROGRESS_PROBE_TIMEOUT_SEC = 20
 
 
-def _run_bounded(command: list[str], *, context: str, timeout: int = RUNPOD_TRANSFER_TIMEOUT_SEC, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+def _run_bounded(command: list[str], *, context: str, timeout: int = RUNPOD_SSH_COMMAND_TIMEOUT_SEC, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
     try:
         return subprocess.run(command, check=False, timeout=timeout, **kwargs)
     except subprocess.TimeoutExpired as exc:
         raise ValueError(f"{context} timed out after {exc.timeout} seconds") from exc
+
+
+def _run_transfer(
+    command: list[str],
+    *,
+    to_pod: bool = False,
+    capture_output: bool = False,
+    text: bool = False,
+    on_poll: Callable[[], None] | None = None,
+    poll_sec: float = TRANSFER_POLL_SEC,
+) -> subprocess.CompletedProcess[Any]:
+    """Run an scp or ssh command whose time grows with the bytes it moves or reads.
+
+    Elapsed time never ends it: a slow link is not a dead one. ssh keepalives
+    (`_ssh_transport_options`) end it when the Pod stops answering, and the
+    Pod's maximum lease bounds the rest. A stop request kills a transfer to
+    the Pod (`to_pod`), which loses nothing; a copy from the Pod runs to its
+    end, because a stop deletes the Pod and the copy may hold the only outputs
+    it would keep. Output goes
+    through files rather than pipes, so an ssh child that outlives a killed scp
+    cannot keep the read waiting.
+    """
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        process = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=out if capture_output else None,
+            stderr=err if capture_output else None,
+        )
+        try:
+            while True:
+                try:
+                    returncode = process.wait(timeout=poll_sec)
+                    break
+                except subprocess.TimeoutExpired:
+                    if to_pod:
+                        check_stop()
+                    if on_poll is not None:
+                        on_poll()
+        except BaseException:
+            process.kill()
+            process.wait()
+            raise
+        if not capture_output:
+            return subprocess.CompletedProcess(command, returncode)
+        out.seek(0)
+        err.seek(0)
+        stdout, stderr = out.read(), err.read()
+    if text:
+        return subprocess.CompletedProcess(command, returncode, stdout.decode("utf-8", "replace"), stderr.decode("utf-8", "replace"))
+    return subprocess.CompletedProcess(command, returncode, stdout, stderr)
+
+
+@contextlib.contextmanager
+def _holding_pod_for_collection(details: dict[str, Any], run_id: str):
+    """Keep the Pod's collecting mark fresh while a copy from it runs.
+
+    The Pod's unattended timer deletes it only once no controller has touched
+    the mark for RUNPOD_COLLECTING_FRESH_SEC, so a long mid-run copy keeps the
+    Pod even when training ends meanwhile; the mark stays fresh past the copy
+    until the terminal collection takes it over.
+    """
+    _mark_runpod_outputs_collecting(details, run_id)
+    stop_refreshing = _keep_collecting_mark_fresh(details, run_id)
+    try:
+        yield
+    finally:
+        stop_refreshing()
+
+
+def _upload_progress_sampler(
+    details: dict[str, Any],
+    remote: str,
+    *,
+    run_dir: Path,
+    realization_id: str,
+    already_sent: int,
+) -> Callable[[], None]:
+    """Record what an upload has sent, read from the size of its file on the Pod.
+
+    Best effort and for display only: a probe that fails is unknown, never a
+    stall, and a size that did not grow records nothing, so a stalled upload
+    goes quiet and the quiet-run notice speaks.
+    """
+    last = {"at": time.monotonic(), "bytes": 0}
+
+    def sample() -> None:
+        now = time.monotonic()
+        if now - last["at"] < UPLOAD_PROGRESS_INTERVAL_SEC:
+            return
+        last["at"] = now
+        try:
+            probe = _run_bounded(
+                [*_ssh_base(details), f"stat -c %s {shlex.quote(remote)}"],
+                context="upload progress probe",
+                timeout=UPLOAD_PROGRESS_PROBE_TIMEOUT_SEC,
+                text=True,
+                capture_output=True,
+            )
+            size = int(probe.stdout.strip()) if probe.returncode == 0 else None
+        except (OSError, ValueError):
+            return
+        if size is not None and size > last["bytes"]:
+            last["bytes"] = size
+            record_launch_phase(run_dir, realization_id, "upload_progress", bytes=already_sent + size)
+
+    return sample
 
 
 def _sha256_file(path: Path) -> str:
@@ -127,7 +242,6 @@ def _runpod_remote_snapshot_manifest(
     *,
     workspace: str,
     run_id: str,
-    timeout_sec: int = RUNPOD_TRANSFER_TIMEOUT_SEC,
 ) -> list[dict[str, Any]]:
     """Every file under the run on the Pod, less its upload area (`transfer/`) and its working `cache/`,
     except the directories in `cache/` where a trainer writes weights before Kura publishes them
@@ -192,13 +306,8 @@ for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
 print(json.dumps({{"files": items, "errors": errors}}))
 PY
 """.strip()
-    result = _run_bounded(
-        [*_ssh_base(details), script],
-        context="remote snapshot inventory",
-        timeout=timeout_sec,
-        text=True,
-        capture_output=True,
-    )
+    # It hashes every file, so its time grows with the run's bytes.
+    result = _run_transfer([*_ssh_base(details), script], text=True, capture_output=True)
     if result.returncode:
         raise ValueError(_redact_secret_text(result.stderr.strip() or result.stdout.strip() or "remote snapshot inventory failed"))
     payload = json.loads(result.stdout or "{}")
@@ -253,13 +362,10 @@ with tarfile.open(archive, "w:gz") as handle:
 PY
 """.strip()
     try:
-        packed = _run_bounded([*_ssh_base(details), script], context="remote delta archive packing")
+        packed = _run_transfer([*_ssh_base(details), script])
         if packed.returncode:
             raise ValueError(f"remote delta archive packing failed with exit code {packed.returncode}")
-        copied = _run_bounded(
-            [*_scp_base(details), _pod_path(details, remote_archive), str(local_archive)],
-            context="scp delta snapshot",
-        )
+        copied = _run_transfer([*_scp_base(details), _pod_path(details, remote_archive), str(local_archive)])
         if copied.returncode:
             raise ValueError(f"scp delta snapshot failed with exit code {copied.returncode}")
         _extract_snapshot_delta_archive(
@@ -967,12 +1073,12 @@ def _pull_remote_training_state_items(
             shutil.rmtree(partial)
         partial.mkdir()
         try:
-            result = _run_bounded(
-                [*_scp_base(details), "-r", _pod_path(details, f"{remote_path}/."), str(partial)],
-                context="scp training-state pull",
-                text=True,
-                capture_output=True,
-            )
+            with _holding_pod_for_collection(details, run_dir.name):
+                result = _run_transfer(
+                    [*_scp_base(details), "-r", _pod_path(details, f"{remote_path}/."), str(partial)],
+                    text=True,
+                    capture_output=True,
+                )
             if result.returncode:
                 raise ValueError(f"scp training-state pull failed with exit code {result.returncode}: {name}")
             refreshed = _runpod_remote_training_states(details, workspace=workspace, run_id=run_dir.name, marker=contract.get("state_step"))
@@ -1056,7 +1162,8 @@ def _pull_remote_output_items(
         partial_path = local_path.with_name(f".{local_path.name}.partial")
         partial_path.unlink(missing_ok=True)
         try:
-            result = _run_bounded([*_scp_base(details), _pod_path(details, remote_path), str(partial_path)], context="scp output pull")
+            with _holding_pod_for_collection(details, run_dir.name):
+                result = _run_transfer([*_scp_base(details), _pod_path(details, remote_path), str(partial_path)])
             if result.returncode:
                 raise ValueError(f"scp output pull failed with exit code {result.returncode}: {name}")
             refreshed = _runpod_remote_outputs(details, workspace=workspace, run_id=run_dir.name)
@@ -1332,6 +1439,9 @@ def _ssh_control_path(details: dict[str, Any], *, create: bool = False) -> str |
 def _ssh_transport_options(details: dict[str, Any]) -> list[str]:
     """Options every ssh/scp to a Pod shares; rides a live master when one exists."""
     options = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"]
+    # A Pod that stops answering ends the connection after about five minutes (15 s x 20);
+    # a slow link keeps answering, so this never cuts a transfer that is still moving.
+    options += ["-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=20"]
     control_path = _ssh_control_path(details)
     if control_path is not None:
         options += ["-o", f"ControlPath={control_path}", "-o", "ControlMaster=no"]
@@ -1405,10 +1515,7 @@ def _pod_path(details: dict[str, Any], path: str) -> str:
 
 def _scp_to_runpod(details: dict[str, Any], source: Path, target: str) -> None:
     command = [*_scp_base(details), "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", str(source), _pod_path(details, target)]
-    try:
-        result = subprocess.run(command, text=True, capture_output=True, check=False, timeout=600)
-    except subprocess.TimeoutExpired as exc:
-        raise ValueError(f"scp upload timed out after {exc.timeout} seconds") from exc
+    result = _run_transfer(command, to_pod=True, text=True, capture_output=True)
     if result.returncode:
         detail = _redact_secret_text(result.stderr.strip() or result.stdout.strip())
         suffix = f": {detail}" if detail else ""
@@ -2189,10 +2296,16 @@ def _runpod_run_over_ssh(run_dir: Path, *, ssh_timeout_sec: int, job_timeout_sec
     prepared = _run_bounded([*_ssh_base(details), f"mkdir -p {shlex.quote(remote_dir)}"], context="ssh workspace preparation")
     if prepared.returncode:
         raise ValueError(f"ssh workspace preparation failed with exit code {prepared.returncode}")
+    already_sent = 0
     for local, remote in uploads:
-        uploaded = _run_bounded([*_scp_base(details), str(local), _pod_path(details, remote)], context="scp upload")
+        sample = _upload_progress_sampler(details, remote, run_dir=run_dir, realization_id=realization_id, already_sent=already_sent)
+        uploaded = _run_transfer([*_scp_base(details), str(local), _pod_path(details, remote)], to_pod=True, on_poll=sample)
         if uploaded.returncode:
             raise ValueError(f"scp upload failed with exit code {uploaded.returncode}")
+        try:
+            already_sent += local.stat().st_size
+        except OSError:
+            pass
     record_launch_phase(run_dir, realization_id, "upload_finished")
     command = " ".join(shlex.quote(arg) for arg in argv)
     remote_secret_path = install_pod_secrets(details, run_id, remote_notify=remote_notify)

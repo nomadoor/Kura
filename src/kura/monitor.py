@@ -18,7 +18,7 @@ from kura.backends import get_backend
 from kura.executors import read_run_status
 from kura.executors.runpod import pod_gpu_cost, pods_left
 from kura.run_results import downloaded_run_dir, outputs_folder
-from kura.executors.common import QUIET_RUN_NOTICE_SEC, _EARLIEST, in_capacity_wait, latest_launch_id, record_time, run_finished, run_quiet_since
+from kura.executors.common import QUIET_RUN_NOTICE_SEC, _EARLIEST, in_capacity_wait, latest_launch_id, launch_phases, record_time, run_finished, run_quiet_since
 from kura.run_envelope import common_recipe, run_executor
 
 
@@ -266,7 +266,7 @@ def _collect_one_run(workspace: Path, run_dir: Path, fallback_id: str, *, loss_t
         capacity_wait=capacity_wait,
         is_stale=is_stale,
         quiet_since=quiet_since,
-        activity=_capacity_wait_activity(capacity_wait, stale=is_stale) if capacity_wait else stdout_activity,
+        activity=_capacity_wait_activity(capacity_wait, stale=is_stale) if capacity_wait else upload_activity(run_dir, status) or stdout_activity,
         resume_source_run=_string(config.get("parent_run")) if resume_source else None,
         resume_artifact_id=_string(resume_source.get("artifact_id")),
         recoverable_state_step=_int_or_none(latest_state.get("observed_step")),
@@ -333,6 +333,24 @@ def _first_loss_value(item: dict[str, Any]) -> float | None:
         if _is_finite_number(value):
             return float(value)
     return None
+
+
+def upload_activity(run_dir: Path, status: dict[str, Any]) -> str | None:
+    """What the latest launch's upload to its Pod has sent, while it is unfinished.
+
+    Read from the launch phases the upload records; the run ending (a failed
+    upload ends it too) or the upload finishing clears it.
+    """
+    ref = status.get("last_realization")
+    if not isinstance(ref, str) or run_finished(status):
+        return None
+    phases = launch_phases(run_dir, Path(ref).stem)
+    started = next((item for item in phases if item["phase"] == "upload_started"), None)
+    if started is None or any(item["phase"] == "upload_finished" for item in phases):
+        return None
+    sent = max((item["bytes"] for item in phases if item["phase"] == "upload_progress" and isinstance(item.get("bytes"), int)), default=0)
+    total = started.get("bytes")
+    return f"uploading {_format_bytes(sent)} of {_format_bytes(total)}" if isinstance(total, int) else f"uploading {_format_bytes(sent)}"
 
 
 def _latest_realization(run_dir: Path, status: dict[str, Any]) -> dict[str, Any]:

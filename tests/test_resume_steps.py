@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import contextlib
 import json
 import os
 import re
@@ -346,7 +347,7 @@ class ResumeExecutorParityTests(unittest.TestCase):
                         _write_state_marker(_write_state(Path(command[-1])), "musubi-tuner", 1150)
                         return subprocess.CompletedProcess(command, 0, "", "")
 
-                    with patch.object(runpod_ssh, "_run_bounded", side_effect=fake_scp), patch.object(
+                    with patch.object(runpod_ssh, "_holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch.object(runpod_ssh, "_run_transfer", side_effect=fake_scp), patch.object(
                         runpod_ssh, "_runpod_remote_training_states", return_value=[item],
                     ), patch.object(runpod_ssh, "_workspace_config", return_value={"docker": small_local_reserve()}):
                         items = _pull_remote_training_state_items(

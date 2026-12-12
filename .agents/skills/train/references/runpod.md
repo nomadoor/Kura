@@ -14,11 +14,15 @@ user decides every cost.
   bill outside it; say so. When Kura says the ceiling is unknown, say why; do not estimate one.
 - By default a run waits for its GPU when none is free (nothing bills while waiting); the plan
   says so. Prices may change while it waits.
+- The Pod bills while the dataset uploads. The plan's `upload_time` gives the time at two
+  example speeds; on a slow link a large dataset can take an hour or more, so say so with the price.
 - Moving a run from this machine to RunPod, or to a dearer GPU, is a new cost decision, never a
   fix for a local failure.
 
 ## While it runs
 
+- The upload is never cut for taking long. `upload` in `kura run status` shows how much was sent;
+  a Pod that stops answering for about five minutes ends it, and the runner then deletes the Pod.
 - The lease deletes the Pod 12 hours after its container starts, whatever happens here; the
   image download before that bills too. `kura run execute --max-lease <duration>` sets another
   length; the plan's cost ceiling is for 12 hours, so pass it only on the user's word. If Kura

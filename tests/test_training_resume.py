@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import contextlib
 import json
 import os
 import pickle
@@ -1030,7 +1031,7 @@ class TrainingStateArtifactTests(unittest.TestCase):
                     (destination / name).write_bytes(contents[name])
                 return __import__("subprocess").CompletedProcess(command, 0, "", "")
 
-            with patch("kura.run_commands.runpod_ssh._run_bounded", side_effect=fake_scp), patch(
+            with patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer", side_effect=fake_scp), patch(
                 "kura.run_commands.runpod_ssh._runpod_remote_training_states", return_value=[item]
             ), patch("kura.run_commands.runpod_ssh._workspace_config", return_value={"docker": small_local_reserve()}):
                 published = _pull_remote_training_state_items(
@@ -1090,7 +1091,7 @@ class TrainingStateArtifactTests(unittest.TestCase):
                 "files": [{"path": "model.safetensors", "size": 1, "mtime_ns": 1}],
             }
 
-            with patch("kura.run_commands.runpod_ssh._run_bounded") as transfer, patch(
+            with patch("kura.run_commands.runpod_ssh._holding_pod_for_collection", lambda *a, **k: contextlib.nullcontext()), patch("kura.run_commands.runpod_ssh._run_transfer") as transfer, patch(
                 "kura.training_artifacts._sha256_file"
             ) as digest:
                 published = _pull_remote_training_state_items(
@@ -1154,7 +1155,7 @@ class TrainingStateArtifactTests(unittest.TestCase):
             }
 
             with patch(
-                "kura.run_commands.runpod_ssh._run_bounded",
+                "kura.run_commands.runpod_ssh._run_transfer",
                 side_effect=AssertionError("old state must not be transferred"),
             ):
                 published = _pull_remote_training_state_items(
