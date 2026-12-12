@@ -1,0 +1,46 @@
+schema_version: 1
+kind: conformance
+observed_at: '2026-12-13'
+executor: docker and runpod
+kura_commit: 8a1dbbd
+command: uv run python scripts/real_smoke.py conformance --workspace <workspace> --yes; then --runpod --backend ai-toolkit --gpu "NVIDIA RTX A5000" --gpu "NVIDIA A40" --gpu "NVIDIA L4" --yes (the default cheaper GPUs had no stock)
+hardware:
+  local_gpu: NVIDIA GeForce RTX 4090 (24564 MiB)
+  runpod_gpus: NVIDIA A40 (9 Pods)
+campaign: >-
+  The conformance scenario of docs/adr/promises-and-verification.md, section 2, on dev at 8a1dbbd
+  before the 0.10.1 release: every backend on local Docker, then the RunPod pass of AI-Toolkit.
+  The release changes how RunPod transfers end (no elapsed-time limit), so the RunPod pass checks
+  that uploads, state pulls, output collection, and Pod deletion still work on ordinary runs.
+backends:
+  sd-scripts:
+    executor: docker
+    runtime_image_digest: sha256:6d5c9aa192aa57408f890fcd25507d993b94ae64ed5369b220d7afbba28ef3ea
+    adapter_source: 8001cecee17e165d919704fac1c04ea37077d670c9e7ef022a6e67b04fe8ffd8
+    runs: [20261213-0238_conf-sd-one-control_478e, 20261213-0240_conf-sd-one-control-2_6d17, 20261213-0241_conf-sd-one-split_dd29, 20261213-0243_conf-sd-one-resume_d9a3, 20261213-0244_conf-sd-multi-fresh_dd5b, 20261213-0245_conf-sd-multi-split_6c7c, 20261213-0247_conf-sd-multi-resume_1b91, 20261213-0248_conf-sd-multi-accum-2_ba0d, 20261213-0249_conf-sd-one-many-saves_0455]
+  ai-toolkit:
+    executor: docker
+    runtime_image_digest: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    adapter_source: 5deb9f4b08b4b1a8628506283bbcda89f62d06117cc2893161800a6cdac081da
+    runs: [20261213-0250_conf-ai-one-control_09e7, 20261213-0251_conf-ai-one-control-2_c80d, 20261213-0252_conf-ai-one-resume_3416, 20261213-0252_conf-ai-one-split_5b22, 20261213-0253_conf-ai-multi-fresh_b347, 20261213-0254_conf-ai-multi-split_5ece, 20261213-0255_conf-ai-multi-resume_a864, 20261213-0256_conf-ai-multi-accum-2_3f65, 20261213-0257_conf-ai-one-many-saves_d95c]
+  musubi-tuner:
+    executor: docker
+    runtime_image_digest: sha256:95ac80592fc5f717cf071a4420bfaee797eb19dece4d2101ebd33962fc3743a9
+    adapter_source: f2fa4e3d8af13403f9e48f27d82f66c82a5eb575efca8cc6d6bfc98910e8146a
+    runs: [20261213-0258_conf-musubi-one-control_ade3, 20261213-0301_conf-musubi-one-control-2_d80a, 20261213-0303_conf-musubi-one-split_f6f5, 20261213-0305_conf-musubi-one-resume_e21c, 20261213-0306_conf-musubi-multi-fresh_37c6, 20261213-0308_conf-musubi-multi-split_7520, 20261213-0310_conf-musubi-multi-resume_6723, 20261213-0312_conf-musubi-one-many-saves_afc0]
+  ai-toolkit-runpod:
+    executor: runpod
+    model: hf-internal-testing/tiny-stable-diffusion-pipe (sd1)
+    runtime_image_digest: sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc
+    adapter_source: 5deb9f4b08b4b1a8628506283bbcda89f62d06117cc2893161800a6cdac081da
+    runs: [20261213-0316_conf-ai-one-control_360f, 20261213-0320_conf-ai-one-control-2_fd3d, 20261213-0325_conf-ai-one-split_247f, 20261213-0326_conf-ai-one-resume_6353, 20261213-0330_conf-ai-multi-fresh_c293, 20261213-0336_conf-ai-multi-split_b716, 20261213-0337_conf-ai-multi-resume_2424, 20261213-0339_conf-ai-multi-accum-2_b0f3, 20261213-0341_conf-ai-one-many-saves_f3d5]
+    pod_minutes: about 28 across 9 Pods run one after another (03:16 to 03:44), at most about $0.32 GPU
+    pods_left: none (every run's stop record says deleted)
+results:
+  P1: pass on both executors (sd-scripts and AI-Toolkit include accumulation 2)
+  P2: pass
+  P3: pass; AI-Toolkit and Musubi Tuner controls differ, so exact learned-state equality is not checkable there
+  P4: pass
+  P6: pass on RunPod (every Pod deleted after collection); not run on local Docker
+  P7: pass, including a 12-step run that keeps all six step saves on every backend
+  P8: pass on local Docker; not run on RunPod
