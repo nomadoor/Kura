@@ -108,6 +108,9 @@ def _run_transfer(
             process.kill()
             process.wait()
             raise
+        if to_pod:
+            # A stop that arrived after the last poll still ends the upload before what follows it starts.
+            check_stop()
         if not capture_output:
             return subprocess.CompletedProcess(command, returncode)
         out.seek(0)
@@ -576,7 +579,6 @@ def download_run(run_id: str, *, force: bool = False) -> int:
 
 
 def _download_run_unlocked(run_id: str, *, force: bool = False) -> int:
-    collecting_on: dict[str, Any] | None = None
     stop_refreshing: Callable[[], None] = lambda: None
     try:
         run_dir = _run_path(run_id)
@@ -710,7 +712,6 @@ def _download_run_unlocked(run_id: str, *, force: bool = False) -> int:
         details = _runpod_ssh_details(run_dir, timeout_sec=60, interval_sec=2)
         _start_ssh_master(details)
         _mark_runpod_outputs_collecting(details, run_id)
-        collecting_on = details
         stop_refreshing = _keep_collecting_mark_fresh(details, run_id)
         destination.mkdir(exist_ok=True)
         workspace = _runpod_workspace_for_run(run_dir)
@@ -824,10 +825,9 @@ def _download_run_unlocked(run_id: str, *, force: bool = False) -> int:
         return _collected_exit_code(run_dir)
     except (OSError, ValueError, json.JSONDecodeError, subprocess.TimeoutExpired) as exc:
         print(f"cannot download run outputs: {_safe_error(exc)}", file=sys.stderr)
-        if collecting_on is not None:
-            # A failed download is not in progress; keep the unattended timer armed.
-            stop_refreshing()
-            _clear_runpod_mark(collecting_on, _runpod_collecting_mark(run_id))
+        # The mark is left to go stale (RUNPOD_COLLECTING_FRESH_SEC) rather than cleared: a mid-run
+        # copy or `kura run pull` may hold it at the same time, and clearing it would let the
+        # unattended timer delete the Pod under that copy.
         return 1
     finally:
         stop_refreshing()
@@ -1436,12 +1436,20 @@ def _ssh_control_path(details: dict[str, Any], *, create: bool = False) -> str |
     return path if len(path) + 8 <= _SSH_SOCKET_PATH_LIMIT else None
 
 
+# How every connection to a Pod ends when the Pod stops answering, the persistent master included:
+# no prompt, 20 s to connect, and about five minutes without a keepalive answer (15 s x 20). A slow
+# link keeps answering, so this never cuts a transfer that is still moving.
+SSH_CONNECTION_LIMITS = (
+    "-o", "BatchMode=yes",
+    "-o", "ConnectTimeout=20",
+    "-o", "ServerAliveInterval=15",
+    "-o", "ServerAliveCountMax=20",
+)
+
+
 def _ssh_transport_options(details: dict[str, Any]) -> list[str]:
     """Options every ssh/scp to a Pod shares; rides a live master when one exists."""
-    options = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null"]
-    # A Pod that stops answering ends the connection after about five minutes (15 s x 20);
-    # a slow link keeps answering, so this never cuts a transfer that is still moving.
-    options += ["-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=20"]
+    options = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", *SSH_CONNECTION_LIMITS]
     control_path = _ssh_control_path(details)
     if control_path is not None:
         options += ["-o", f"ControlPath={control_path}", "-o", "ControlMaster=no"]
@@ -1471,13 +1479,10 @@ def _start_ssh_master(details: dict[str, Any]) -> None:
                 "ssh", "-N", "-f",
                 "-o", "StrictHostKeyChecking=no",
                 "-o", "UserKnownHostsFile=/dev/null",
-                "-o", "BatchMode=yes",
-                "-o", "ConnectTimeout=20",
+                *SSH_CONNECTION_LIMITS,
                 "-o", f"ControlPath={control_path}",
                 "-o", "ControlMaster=yes",
                 "-o", "ControlPersist=600",
-                "-o", "ServerAliveInterval=30",
-                "-o", "ServerAliveCountMax=2",
                 "-i", str(details["key"]),
                 "-p", port,
                 target,
@@ -1492,7 +1497,6 @@ def _ssh_base(details: dict[str, Any]) -> list[str]:
     return [
         "ssh",
         *_ssh_transport_options(details),
-        "-o", "ConnectTimeout=20",
         "-i", str(details["key"]),
         "-p", str(details["port"]),
         f"root@{details['ip']}",
@@ -1514,7 +1518,7 @@ def _pod_path(details: dict[str, Any], path: str) -> str:
 
 
 def _scp_to_runpod(details: dict[str, Any], source: Path, target: str) -> None:
-    command = [*_scp_base(details), "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", str(source), _pod_path(details, target)]
+    command = [*_scp_base(details), str(source), _pod_path(details, target)]
     result = _run_transfer(command, to_pod=True, text=True, capture_output=True)
     if result.returncode:
         detail = _redact_secret_text(result.stderr.strip() or result.stdout.strip())
@@ -1951,10 +1955,6 @@ def _mark_runpod_outputs_collected(details: dict[str, Any], run_id: str) -> None
 
 def _touch_runpod_mark(details: dict[str, Any], mark: str) -> bool:
     return _run_runpod_mark_command(details, f"mkdir -p /tmp/kura-jobs && touch {shlex.quote(mark)}")
-
-
-def _clear_runpod_mark(details: dict[str, Any], mark: str) -> bool:
-    return _run_runpod_mark_command(details, f"rm -f {shlex.quote(mark)}")
 
 
 def _run_runpod_mark_command(details: dict[str, Any], command: str) -> bool:

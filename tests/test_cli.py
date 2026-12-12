@@ -7014,7 +7014,9 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
         result = subprocess.run(["bash", "-n"], input=guard, text=True, capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_a_failed_download_clears_the_collecting_mark(self) -> None:
+    def test_a_failed_download_leaves_the_collecting_mark_to_go_stale(self) -> None:
+        # A mid-run copy or `kura run pull` may hold the same mark; clearing it would let the
+        # unattended timer delete the Pod under that copy. A mark no one touches goes stale.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "workspace.yaml").write_text("runpod: {}\n", encoding="utf-8")
@@ -7029,14 +7031,14 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
                      patch("kura.run_commands.runpod_ssh._start_ssh_master"), \
                      patch("kura.run_commands.runpod_ssh._touch_runpod_mark", return_value=True) as touch, \
                      patch("kura.run_commands.runpod_ssh._runpod_remote_snapshot_manifest", side_effect=ValueError("remote manifest unreadable")), \
-                     patch("kura.run_commands.runpod_ssh._clear_runpod_mark", return_value=True) as clear, \
+                     patch("kura.run_commands.runpod_ssh._run_runpod_mark_command", return_value=True) as mark_command, \
                      contextlib.redirect_stderr(io.StringIO()):
                     code = cmd_run_download(argparse.Namespace(run_id="example", force=True))
             finally:
                 os.chdir(previous)
         self.assertEqual(code, 1)
         self.assertEqual(touch.call_args.args[1], "/tmp/kura-jobs/example.collecting")
-        self.assertEqual(clear.call_args.args[1], "/tmp/kura-jobs/example.collecting")
+        self.assertFalse(any("rm " in str(call.args[1]) for call in mark_command.call_args_list))
 
     def test_a_download_keeps_the_collecting_mark_fresh_until_it_ends(self) -> None:
         """One transfer can take hours, so the mark is re-touched on an interval and stops with the download."""
@@ -7053,10 +7055,6 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
                 events.append(("touch", mark))
                 return True
 
-            def clear(_details: dict[str, Any], mark: str) -> bool:
-                events.append(("clear", mark))
-                return True
-
             def slow_manifest(*_args: Any, **_kwargs: Any) -> Any:
                 time.sleep(0.5)
                 raise ValueError("remote manifest unreadable")
@@ -7069,7 +7067,6 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
                      patch("kura.run_commands.runpod_ssh.RUNPOD_COLLECTING_REFRESH_SEC", 0.05), \
                      patch("kura.run_commands.runpod_ssh._touch_runpod_mark", side_effect=touch), \
                      patch("kura.run_commands.runpod_ssh._runpod_remote_snapshot_manifest", side_effect=slow_manifest), \
-                     patch("kura.run_commands.runpod_ssh._clear_runpod_mark", side_effect=clear), \
                      contextlib.redirect_stderr(io.StringIO()):
                     code = cmd_run_download(argparse.Namespace(run_id="example", force=True))
                     ended = len(events)
@@ -7079,7 +7076,6 @@ class RunPodUnattendedCompletionTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(len(events), ended, "the refresh must stop when the download ends")
         self.assertGreaterEqual(sum(1 for kind, _ in events if kind == "touch"), 3, events)
-        self.assertEqual(events[-1], ("clear", "/tmp/kura-jobs/example.collecting"), "no touch may land after the mark is cleared")
         self.assertTrue(all(mark == "/tmp/kura-jobs/example.collecting" for _, mark in events))
 
     def test_a_download_does_not_start_without_the_collecting_mark(self) -> None:

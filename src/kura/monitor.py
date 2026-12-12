@@ -346,7 +346,8 @@ def upload_activity(run_dir: Path, status: dict[str, Any]) -> str | None:
         return None
     phases = launch_phases(run_dir, Path(ref).stem)
     started = next((item for item in phases if item["phase"] == "upload_started"), None)
-    if started is None or any(item["phase"] == "upload_finished" for item in phases):
+    # The job starting also ends it, should the best-effort `upload_finished` line be lost.
+    if started is None or any(item["phase"] in {"upload_finished", "remote_job_started"} for item in phases):
         return None
     sent = max((item["bytes"] for item in phases if item["phase"] == "upload_progress" and isinstance(item.get("bytes"), int)), default=0)
     total = started.get("bytes")

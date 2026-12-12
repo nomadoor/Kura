@@ -25,8 +25,18 @@ DETAILS = {"ip": "127.0.0.1", "port": 22, "key": "/tmp/key"}
 class TransportOptionsTest(unittest.TestCase):
     def test_every_ssh_and_scp_ends_a_connection_the_pod_stopped_answering(self) -> None:
         for command in (runpod_ssh._ssh_base(DETAILS), runpod_ssh._scp_base(DETAILS)):
-            self.assertIn("ServerAliveInterval=15", command)
-            self.assertIn("ServerAliveCountMax=20", command)
+            for option in ("BatchMode=yes", "ConnectTimeout=20", "ServerAliveInterval=15", "ServerAliveCountMax=20"):
+                self.assertEqual(command.count(option), 1, (option, command))
+
+    def test_the_persistent_master_ends_on_the_same_limits_its_transfers_use(self) -> None:
+        # Multiplexed transfers ride the master, so its keepalive is theirs.
+        with patch.object(runpod_ssh, "_ssh_control_path", return_value="/tmp/kura-mux-test"), \
+             patch.object(runpod_ssh.subprocess, "run", return_value=subprocess.CompletedProcess(["ssh"], 1, "", "")) as run:
+            runpod_ssh._start_ssh_master(DETAILS)
+        master = run.call_args_list[-1].args[0]
+        self.assertIn("ControlMaster=yes", master)
+        for option in runpod_ssh.SSH_CONNECTION_LIMITS[1::2]:
+            self.assertEqual(master.count(option), 1, (option, master))
 
 
 class RunTransferTest(unittest.TestCase):
@@ -51,6 +61,15 @@ class RunTransferTest(unittest.TestCase):
         with self.assertRaises(StopRequested):
             runpod_ssh._run_transfer([sys.executable, "-c", "import time; time.sleep(30)"], to_pod=True, poll_sec=0.1)
         self.assertLess(time.monotonic() - started, 10)
+
+    def test_a_stop_that_arrives_during_the_last_poll_still_ends_the_upload(self) -> None:
+        # The upload finishes before any poll; the stop asked meanwhile must end it before the job starts.
+        stop = threading.Event()
+        set_stop_check(stop.is_set)
+        script = "import time; time.sleep(0.3)"
+        threading.Timer(0.1, stop.set).start()
+        with self.assertRaises(StopRequested):
+            runpod_ssh._run_transfer([sys.executable, "-c", script], to_pod=True, poll_sec=5)
 
     def test_a_stop_request_lets_a_copy_from_the_pod_finish(self) -> None:
         # A stop deletes the Pod; the copy in progress may hold the only outputs the stop would keep.
@@ -184,7 +203,7 @@ class UploadActivityTest(unittest.TestCase):
             record_launch_phase(run_dir, "r1", "upload_progress", bytes=1024**3)
             self.assertEqual(upload_activity(run_dir, status), "uploading 1.0GB of 3.0GB")
             self.assertIsNone(upload_activity(run_dir, {**status, "state": "interrupted"}))
-            record_launch_phase(run_dir, "r1", "upload_finished")
+            record_launch_phase(run_dir, "r1", "remote_job_started")
             self.assertIsNone(upload_activity(run_dir, status))
 
     def test_the_progress_sampler_records_only_bytes_that_grew(self) -> None:
