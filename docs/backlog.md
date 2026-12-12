@@ -15,6 +15,7 @@ why, so it is not raised again.
 
 ## Open
 
+- 2026-12-13 | upload activity | `upload_activity` reads only launch phases; if both the `upload_finished` and `remote_job_started` lines fail to write (each only warns), status and the monitor keep showing `uploading` while training runs. Also end it when the realization's remote job record exists | CodeRabbit review of the RunPod transfer change | P9
 - 2026-12-13 | RunPod log sync | `_sync_runpod_remote_stdout` still fetches the remote log under a fixed 30-second limit; after a reattach over a slow link, a backlog that takes longer is asked for in full on every poll and the cursor never moves, so live logs and steps stay stale | context-free review of the RunPod transfer change | P11
 - 2026-12-13 | tests | `test_a_transfer_runs_past_any_elapsed_limit_and_returns_its_output` runs a one-second child, so it shows repeated polling but would still pass if a 600-second cap came back; assert that no total limit reaches the process wait instead | context-free review of the RunPod transfer change | -
 - 2026-12-11 | tests | `test_trained_steps.FreshRunPlanTests.test_a_fresh_run_plans_byte_identically_to_the_recipe_steps` failed once in the release gate because the two plans it compares read the local GPU differently (`unknown` against `NVIDIA GeForce RTX 4090`) while the GPU was busy; it passed on three reruns and on the next gate. The test should not depend on a live GPU probe | release gate of the AI-Toolkit 0.14.1 change | -

@@ -70,8 +70,9 @@ loses little, while losing a 24-hour run is severe.
 - A copy from the Pod while training still runs (the checkpoint and
   training-state mirror) holds the same mark (amended 2026-12-13), so training
   that ends during a long copy does not start a wait that deletes the Pod under
-  it; the mark stays fresh past the copy until the terminal collection takes it
-  over.
+  it. The copy stops touching the mark when it ends; the mark then protects the
+  Pod for ten more minutes, which covers the follower noticing the exit and the
+  terminal collection marking the Pod again.
 - Elapsed time never ends a transfer to or from the Pod (amended 2026-12-13):
   a slow link is not a dead one. ssh keepalives end a connection the Pod stopped
   answering (about five minutes), the lease bounds the rest, and a stop request
