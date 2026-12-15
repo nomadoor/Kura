@@ -15,6 +15,7 @@ why, so it is not raised again.
 
 ## Open
 
+- 2026-12-16 | render failure | The ComfyUI failure texts from `_comfyui_prompt_failure` (node error, interrupted, no node named) say the cause but not what to do next; add that the ComfyUI log has the detail and that a fix needs a new render run | CodeRabbit review of the ComfyUI execution-error change | P11
 - 2026-12-16 | render failure log | The failure line `launch_render` appends to `logs/stdout.log` is not passed through `redact_text`, while the realization and the `render_failed` event are; a ComfyUI `exception_message` that echoes a secret (the RunPod ComfyUI runs with the Pod secrets in its environment) would reach the log. Redact that line | context-free review of the ComfyUI execution-error change | P10
 - 2026-12-16 | render failure | When ComfyUI fails a prompt after an earlier output node saved images, `ComfyUIClient.wait` raises without collecting or naming those images | context-free review of the ComfyUI execution-error change | -
 - 2026-12-16 | render failure | A ComfyUI history message with no `node_id` or `node_type` reads `node None (None)` in the failure text | context-free review of the ComfyUI execution-error change | P11
