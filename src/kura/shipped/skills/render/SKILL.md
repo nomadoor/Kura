@@ -118,6 +118,10 @@ Create the run with `kura render new --slug <words>` and fill in `run.yaml`:
   follow it again with `kura run execute <run-id>` (as for training); it never generates twice.
 - A render cut short does not continue. The rest is a new render run.
 - When it returns, check how many images were made with `kura run status <run-id>`.
+- If it failed, the run log says why. When a ComfyUI node failed, Kura's line
+  `RuntimeError: ComfyUI failed at node …` names the node and ComfyUI's own error. On RunPod
+  the Pod's log is added after that line, so it can be above the last lines
+  `kura run logs <run-id>` prints; search the full log that command names.
 
 ### 7. Show the result
 - Give the folder's full path. When the user asks you to open it, `kura open <run-id>` opens it
