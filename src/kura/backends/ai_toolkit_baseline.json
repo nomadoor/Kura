@@ -2639,7 +2639,7 @@
  "upstream": {
   "base_arch": "flex1",
   "commit": "be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5",
-  "image": "nomadoor/kura-ai-toolkit@sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc",
+  "image": "nomadoor/kura-ai-toolkit@sha256:216c08a9e95a50089f94fe604b16a54e4e3b023d90318c910a91c9e03e94f599",
   "sources": {
    "extensions_built_in/audio_models/ui.tsx": "34bb12d8f876b9f9aca18a2e7f08e39f881ed07df27b9c300154d186250c0608",
    "extensions_built_in/diffusion_models/ui.tsx": "69355205d4e1cf14e39bdcee6d743f9aee19ad2c96f1984dedc812ac33226e84",
