@@ -1,0 +1,30 @@
+schema_version: 1
+kind: conformance
+observed_at: '2026-12-16'
+executor: docker
+kura_commit: eb5aa55
+command: uv run python scripts/real_smoke.py conformance --workspace <workspace> --backend ai-toolkit --yes
+hardware:
+  local_gpu: NVIDIA GeForce RTX 4090 (24564 MiB)
+campaign: >-
+  The conformance scenario of docs/adr/promises-and-verification.md, section 2, on AI-Toolkit
+  after the image was rebuilt with patch 0003-sigmoid-timestep-logit-mean on the branch
+  feat/ai-toolkit-timestep-logit-mean. The patch changes only how sigmoid timesteps are drawn
+  when train.timestep_logit_mean or timestep_logit_std is authored; the scenario's runs author
+  neither, so it checks that training state, Resume, saving, and step accounting are unchanged
+  on the new image. Not run on RunPod: the image differs from 0.10.1's only in that patch.
+backends:
+  ai-toolkit:
+    executor: docker
+    model: hf-internal-testing/tiny-stable-diffusion-pipe (sd1)
+    runtime_image_digest: sha256:216c08a9e95a50089f94fe604b16a54e4e3b023d90318c910a91c9e03e94f599
+    adapter_source: 8285ff628e44529d7afef37b0e89653327674048c1974fbed4995069f2b3919d
+    runs: [20261216-1349_conf-ai-one-control_2394, 20261216-1350_conf-ai-one-control-2_7fa8, 20261216-1350_conf-ai-one-split_6a21, 20261216-1351_conf-ai-multi-fresh_95aa, 20261216-1351_conf-ai-one-resume_e0e2, 20261216-1352_conf-ai-multi-resume_d488, 20261216-1352_conf-ai-multi-split_a513, 20261216-1353_conf-ai-multi-accum-2_32c2, 20261216-1353_conf-ai-one-many-saves_aea7]
+results:
+  P1: pass (including gradient accumulation 2)
+  P2: pass
+  P3: pass; step count equals the controls; the two controls differ, so exact learned-state equality is not checkable
+  P4: pass
+  P6: not run (local Docker only)
+  P7: pass, including a 12-step run that keeps all six step saves
+  P8: pass

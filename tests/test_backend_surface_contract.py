@@ -871,7 +871,7 @@ class BackendSurfaceContractTests(unittest.TestCase):
     def test_ai_toolkit_selector_catalog_is_tied_to_the_declared_image_pin(self) -> None:
         repository = Path(__file__).resolve().parents[1]
         base_pin = "ostris/aitoolkit:0.14.1@sha256:7fc3a1e3e60b18ee8c9fa7bd2550089edd47b066116a1ee6f00a3813dc4279c8"
-        runtime_pin = "nomadoor/kura-ai-toolkit@sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc"
+        runtime_pin = "nomadoor/kura-ai-toolkit@sha256:216c08a9e95a50089f94fe604b16a54e4e3b023d90318c910a91c9e03e94f599"
         dockerfile = (repository / "docker" / "ai-toolkit" / "Dockerfile").read_text(encoding="utf-8")
         self.assertEqual(dockerfile.splitlines()[:2], [f"ARG AI_TOOLKIT_IMAGE={base_pin}", "FROM ${AI_TOOLKIT_IMAGE}"])
 
