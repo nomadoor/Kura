@@ -135,6 +135,36 @@ class ContainerScriptTests(unittest.TestCase):
         self.assertIn(f"git apply /tmp/kura-ai-toolkit-patches/{name}", dockerfile)
         self.assertIn('io.kura.patch.training-step-oom="fail-v1"', dockerfile)
 
+    def test_ai_toolkit_image_samples_sigmoid_timesteps_around_an_authored_logit_mean(self) -> None:
+        # Upstream's sigmoid timesteps are a logit-normal with mean 0 and std 1 only. The image
+        # build applies the patch that takes train.timestep_logit_mean and timestep_logit_std, keeps
+        # upstream's draw unchanged at the defaults, and refuses them with any other timestep_type
+        # instead of ignoring them; the build fails if the patch does not apply.
+        root = Path(__file__).resolve().parents[1]
+        name = "0003-sigmoid-timestep-logit-mean.patch"
+        patch_text = (root / "docker/ai-toolkit/patches" / name).read_text(encoding="utf-8")
+        # The noise level 1 - t is sigmoid(mean + std * z) for z ~ N(0, 1); at mean 0 and std 1
+        # t is sigmoid(z), upstream's own line.
+        self.assertIn("-            t = torch.sigmoid(torch.randn((num_timesteps,), device=device))\n", patch_text)
+        self.assertIn("+            t = torch.sigmoid(logit_std * torch.randn((num_timesteps,), device=device) - logit_mean)\n", patch_text)
+        self.assertIn("+        self.timestep_logit_mean = float(kwargs.get('timestep_logit_mean', 0.0))\n", patch_text)
+        self.assertIn("+        self.timestep_logit_std = float(kwargs.get('timestep_logit_std', 1.0))\n", patch_text)
+        self.assertIn("+        if not self.timestep_logit_std > 0.0:\n", patch_text)
+        # Every place that would not read them refuses them.
+        self.assertIn("+            self.timestep_type != 'sigmoid'\n", patch_text)
+        self.assertIn("+            or self.noise_scheduler != 'flowmatch'\n", patch_text)
+        self.assertIn("+            or self.linear_timesteps\n", patch_text)
+        self.assertIn("+        if self.fixed_train_sigmas is not None and (logit_mean, logit_std) != (0.0, 1.0):\n", patch_text)
+        # Both callers in a sd_trainer run pass them, and only when authored.
+        self.assertEqual(patch_text.count("+                        **self.train_config.timestep_logit_kwargs(),\n"), 1)
+        self.assertEqual(patch_text.count("+                **train_config.timestep_logit_kwargs(),\n"), 1)
+        self.assertIn("+        if (self.timestep_logit_mean, self.timestep_logit_std) == (0.0, 1.0):\n", patch_text)
+        dockerfile = (root / "docker/ai-toolkit/Dockerfile").read_text(encoding="utf-8")
+        self.assertIn(f"COPY docker/ai-toolkit/patches/{name} /tmp/kura-ai-toolkit-patches/{name}", dockerfile)
+        self.assertIn(f"git apply --check /tmp/kura-ai-toolkit-patches/{name}", dockerfile)
+        self.assertIn(f"git apply /tmp/kura-ai-toolkit-patches/{name}", dockerfile)
+        self.assertIn('io.kura.patch.sigmoid-timestep="logit-mean-std-v1"', dockerfile)
+
     def test_sd_scripts_probe_fails_closed_for_each_checkpoint_loader(self) -> None:
         namespace = {"__name__": "__test__"}
         exec(script_source("sd_scripts_probe.py"), namespace)

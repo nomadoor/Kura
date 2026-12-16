@@ -56,6 +56,25 @@
   `native_config.train.pool_datasets: true` the samples of every dataset
   count together.
   source: AI-Toolkit commit be3d3fa1 (ideogram46.py `encode_reference_images`, pipeline.py `predict_velocity`, data_loader.py collator); Kura `_refuse_unbatchable_references` (ai_toolkit.py)
+- Ideogram's own LoRA recipe, for text to image and for image to image
+  with an input image, trains on 8 GPUs: rank and alpha 256, AdamW at
+  1e-5 constant (beta2 0.95, epsilon 1e-15, no weight decay), 48 images a
+  step, 2,500 steps, a bf16 base with float32 LoRA weights, EMA 0.999,
+  caption dropout 0.1 that drops the input image too, and no autocast
+  ("autocast corrupts this model's forward pass"). Its timesteps are a
+  logit-normal on the noise level, sigmoid(N(mu, 1)) with
+  mu = 1 + 0.5 × ln(pixels / 512²), about 1.69 at 1024×1024, so about 5%
+  of steps fall on the clean half (noise below 0.5). The baseline here
+  samples timesteps uniformly (`linear`); `content_or_style: content`
+  instead puts about 79% on the noisy half. To train on the recipe's
+  timesteps, set `native_config.train.timestep_type: sigmoid`,
+  `timestep_logit_mean` to mu for the training size, `timestep_logit_std:
+  1`, and keep `content_or_style: balanced`, since `content` or `style`
+  reweights the draw again. The trainer refuses the two values with any
+  other `timestep_type`, with `linear_timesteps`, or off the flowmatch
+  scheduler. No authored setting drops the input image together with the
+  caption: the trainer encodes every sample's references.
+  source: ideogram-oss/ideogram4.6 LoRA training example (lora_training README.md and train_lora.sh); diffusers DreamBooth trainer train_dreambooth_lora_ideogram4_6.py (sigma sampling, autocast note) and its `_resolution_aware_mu` (ideogram4_6 before_denoise.py); AI-Toolkit commit be3d3fa1 with Kura patch 0003-sigmoid-timestep-logit-mean (custom_flowmatch_sampler.py `set_train_timesteps`, BaseSDTrainProcess.py timestep indices)
 - The text encoder (Qwen3-VL-8B) reads only the caption, never the
   references, so a caption that should carry something from a reference
   has to describe it in words.

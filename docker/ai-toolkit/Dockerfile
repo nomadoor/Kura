@@ -42,19 +42,25 @@ RUN echo "${AI_TOOLKIT_H3_GRADIENT_PATCH_SHA256}  /tmp/minimax_h3_finite_gradien
 # 0001 decides, names, and records it by the updates it holds, which Kura's AI-Toolkit state
 # runner and plan read. 0002 stops on an out-of-memory error in a training step, where upstream
 # discards the batch and keeps going while the loop step still advances (lines 2649-2675). See
-# each patch header.
+# each patch header. 0003 lets train.timestep_logit_mean and timestep_logit_std shape sigmoid
+# timesteps, which upstream draws with mean 0 and std 1 only (custom_flowmatch_sampler.py,
+# lines 131-144).
 COPY docker/ai-toolkit/patches/0001-save-by-completed-updates.patch /tmp/kura-ai-toolkit-patches/0001-save-by-completed-updates.patch
 COPY docker/ai-toolkit/patches/0002-fail-on-training-step-oom.patch /tmp/kura-ai-toolkit-patches/0002-fail-on-training-step-oom.patch
+COPY docker/ai-toolkit/patches/0003-sigmoid-timestep-logit-mean.patch /tmp/kura-ai-toolkit-patches/0003-sigmoid-timestep-logit-mean.patch
 
 RUN cd /app/ai-toolkit \
     && git apply --check /tmp/kura-ai-toolkit-patches/0001-save-by-completed-updates.patch \
     && git apply /tmp/kura-ai-toolkit-patches/0001-save-by-completed-updates.patch \
     && git apply --check /tmp/kura-ai-toolkit-patches/0002-fail-on-training-step-oom.patch \
     && git apply /tmp/kura-ai-toolkit-patches/0002-fail-on-training-step-oom.patch \
+    && git apply --check /tmp/kura-ai-toolkit-patches/0003-sigmoid-timestep-logit-mean.patch \
+    && git apply /tmp/kura-ai-toolkit-patches/0003-sigmoid-timestep-logit-mean.patch \
     && rm -r /tmp/kura-ai-toolkit-patches
 
 LABEL io.kura.patch.save-step="completed-updates-v1"
 LABEL io.kura.patch.training-step-oom="fail-v1"
+LABEL io.kura.patch.sigmoid-timestep="logit-mean-std-v1"
 
 # The base image still trusts the eMudhra intermediate CAs whose keys were compromised on
 # 2026-10-19. Raise every trust store in the image to the first release that drops them; the

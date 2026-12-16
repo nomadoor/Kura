@@ -1,0 +1,123 @@
+Kura: let train.timestep_logit_mean and timestep_logit_std shape sigmoid timesteps.
+
+Upstream toolkit/samplers/custom_flowmatch_sampler.py (ostris/aitoolkit:0.14.1, commit
+be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5, lines 131-144) draws `timestep_type: sigmoid` as a
+logit-normal with mean 0 and std 1 only, so a recipe that trains around another mean, such as
+Ideogram 4.6's own (examples/lora_training in ideogram-oss/ideogram4.6: noise level
+sigmoid(N(mu, 1)) with mu = 1 + 0.5 * ln(pixels / 512^2)), cannot be authored. This makes the noise
+level 1 - t equal sigmoid(timestep_logit_mean + timestep_logit_std * z); at the defaults 0 and 1 the
+draw is upstream's, value for value. Only the flowmatch scheduler's sigmoid timesteps read the two
+values: TrainConfig refuses them with another timestep_type, another noise_scheduler, or
+linear_timesteps, the scheduler refuses them for a model with fixed training sigmas, and both
+callers of set_train_timesteps in a sd_trainer run (BaseSDTrainProcess and the polarity guidance)
+pass them only when authored, so a scheduler without these arguments fails instead of ignoring
+them. Applied after 0001 and 0002, whose hunks this one does not touch.
+
+diff --git a/jobs/process/BaseSDTrainProcess.py b/jobs/process/BaseSDTrainProcess.py
+index 1887101..7446504 100644
+--- a/jobs/process/BaseSDTrainProcess.py
++++ b/jobs/process/BaseSDTrainProcess.py
+@@ -1214,6 +1214,7 @@ class BaseSDTrainProcess(BaseTrainProcess):
+                         timestep_type=timestep_type,
+                         latents=latents,
+                         patch_size=patch_size,
++                        **self.train_config.timestep_logit_kwargs(),
+                     )
+                 else:
+                     self.sd.noise_scheduler.set_timesteps(
+diff --git a/toolkit/config_modules.py b/toolkit/config_modules.py
+index a2cabec..5227e2f 100644
+--- a/toolkit/config_modules.py
++++ b/toolkit/config_modules.py
+@@ -558,12 +558,31 @@ class TrainConfig:
+         self.target_norm_std = kwargs.get('target_norm_std', None)
+         self.target_norm_std_value = kwargs.get('target_norm_std_value', 1.0)
+         self.timestep_type = kwargs.get('timestep_type', 'sigmoid')  # sigmoid, linear, lognorm_blend, next_sample, weighted, one_step
++        # Kura: the logit-normal of sigmoid timesteps; the noise level is sigmoid(mean + std * z).
++        # The defaults are upstream's draw.
++        self.timestep_logit_mean = float(kwargs.get('timestep_logit_mean', 0.0))
++        self.timestep_logit_std = float(kwargs.get('timestep_logit_std', 1.0))
++        if not self.timestep_logit_std > 0.0:
++            raise ValueError(f"timestep_logit_std must be above 0, got {self.timestep_logit_std}")
+         
+         self.first_timestep_chance = kwargs.get('first_timestep_chance', 0.0)
+         
+         self.next_sample_timesteps = kwargs.get('next_sample_timesteps', 8)
+         self.linear_timesteps = kwargs.get('linear_timesteps', False)
+         self.linear_timesteps2 = kwargs.get('linear_timesteps2', False)
++        # Kura: only flowmatch's sigmoid timesteps read the logit-normal; refuse it anywhere else.
++        if (self.timestep_logit_mean, self.timestep_logit_std) != (0.0, 1.0) and (
++            self.timestep_type != 'sigmoid'
++            or self.noise_scheduler != 'flowmatch'
++            or self.linear_timesteps
++            or self.linear_timesteps2
++        ):
++            raise ValueError(
++                "timestep_logit_mean and timestep_logit_std shape sigmoid timesteps of the flowmatch "
++                f"scheduler only; timestep_type is {self.timestep_type!r}, noise_scheduler "
++                f"{self.noise_scheduler!r}, linear_timesteps {self.linear_timesteps!r}, "
++                f"linear_timesteps2 {self.linear_timesteps2!r}"
++            )
+         self.disable_sampling = kwargs.get('disable_sampling', False)
+ 
+         # will cache a blank prompt or the trigger word, and unload the text encoder to cpu
+@@ -629,6 +648,13 @@ class TrainConfig:
+         if validation is not None:
+             self.validation_config: ValidationConfig = ValidationConfig(**validation)
+ 
++    def timestep_logit_kwargs(self) -> dict:
++        """Kura: the logit-normal for set_train_timesteps, only when authored, so a scheduler
++        without these arguments fails instead of ignoring them."""
++        if (self.timestep_logit_mean, self.timestep_logit_std) == (0.0, 1.0):
++            return {}
++        return {"logit_mean": self.timestep_logit_mean, "logit_std": self.timestep_logit_std}
++
+ 
+ ModelArch = Literal['sd1', 'sd2', 'sd3', 'sdxl', 'pixart', 'pixart_sigma', 'auraflow', 'flux', 'flex1', 'flex2', 'lumina2', 'vega', 'ssd', 'wan21', 'anima']
+ 
+diff --git a/toolkit/guidance.py b/toolkit/guidance.py
+index 340b22e..33ac173 100644
+--- a/toolkit/guidance.py
++++ b/toolkit/guidance.py
+@@ -443,7 +443,8 @@ def get_guided_loss_polarity(
+                 1000,
+                 device=device,
+                 timestep_type=timestep_type,
+-                latents=conditional_latents
++                latents=conditional_latents,
++                **train_config.timestep_logit_kwargs(),
+             )
+             target_pos = (noise - conditional_latents).detach()
+             target_neg = (noise - unconditional_latents).detach()
+diff --git a/toolkit/samplers/custom_flowmatch_sampler.py b/toolkit/samplers/custom_flowmatch_sampler.py
+index a82433b..e2fe98d 100644
+--- a/toolkit/samplers/custom_flowmatch_sampler.py
++++ b/toolkit/samplers/custom_flowmatch_sampler.py
+@@ -114,9 +114,14 @@ class CustomFlowMatchEulerDiscreteScheduler(FlowMatchEulerDiscreteScheduler):
+         device,
+         timestep_type='linear',
+         latents=None,
+-        patch_size=1
++        patch_size=1,
++        logit_mean=0.0,
++        logit_std=1.0,
+     ):
+         self.timestep_type = timestep_type
++        if self.fixed_train_sigmas is not None and (logit_mean, logit_std) != (0.0, 1.0):
++            # Kura: a model with its own training sigmas never reads the logit-normal.
++            raise ValueError("timestep_logit_mean and timestep_logit_std have no effect: this model trains on its own fixed sigmas")
+         if self.fixed_train_sigmas is not None:
+             sigmas = torch.tensor(
+                 self.fixed_train_sigmas, dtype=torch.float32, device=device
+@@ -130,8 +135,9 @@ class CustomFlowMatchEulerDiscreteScheduler(FlowMatchEulerDiscreteScheduler):
+             return timesteps
+         elif timestep_type == 'sigmoid':
+             # distribute them closer to center. Inference distributes them as a bias toward first
+-            # Generate values from 0 to 1
+-            t = torch.sigmoid(torch.randn((num_timesteps,), device=device))
++            # Generate values from 0 to 1. Kura: the noise level 1 - t is sigmoid(logit_mean +
++            # logit_std * z); at 0 and 1 this is upstream's own draw.
++            t = torch.sigmoid(logit_std * torch.randn((num_timesteps,), device=device) - logit_mean)
+ 
+             # Scale and reverse the values to go from 1000 to 0
+             timesteps = ((1 - t) * 1000)
