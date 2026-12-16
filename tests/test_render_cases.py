@@ -827,6 +827,53 @@ class RenderCasesLaunchTests(unittest.TestCase):
                 self.assertEqual(lora_record["checkpoint_application"]["kind"], "lora_insert")
                 self.assertTrue(lora_record["comfyui_lora_name"].startswith("Kura_tmp/"))
 
+    def test_a_comfyui_node_error_is_recorded_as_the_failure_on_every_executor(self) -> None:
+        history = {"prompt-1": _comfyui_error_history("execution_error")}
+
+        class NodeErrorClient:
+            """ComfyUI's HTTP answers only; wait() is Kura's own."""
+
+            wait = render_module.ComfyUIClient.wait
+
+            def __init__(self, endpoint: str, timeout: int) -> None:
+                self.timeout = timeout
+
+            def _json(self, path: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+                if path == "/history/prompt-1":
+                    return history
+                raise AssertionError(f"unexpected ComfyUI request: {path}")
+
+            def lora_names(self) -> set[str]:
+                return set()
+
+            def queue(self, workflow: dict[str, Any]) -> str:
+                return "prompt-1"
+
+        for executor in ("local", "runpod"):
+            with self.subTest(executor=executor), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                patches = {key: value for key, value in PATCHES.items() if key != "lora"}
+                run_dir = _workspace(root, cases=[_case("broken", step=None, prompt="same", seed=42, strength=1.0, cfg=4.0)], patches=patches)
+                run_config = yaml.safe_load((run_dir / "run.yaml").read_text(encoding="utf-8"))
+                run_config["executor"] = {"name": executor}
+                (run_dir / "run.yaml").write_text(yaml.safe_dump(run_config, sort_keys=False), encoding="utf-8")
+                compile_render(root, run_dir)
+                with patch("kura.render.ComfyUIClient", NodeErrorClient):
+                    if executor == "runpod":
+                        code = self._launch_on_a_fake_pod(root, run_dir)
+                    else:
+                        code = launch_render(root, run_dir, endpoint_override="http://127.0.0.1:8188")
+                self.assertEqual(code, 1)
+                stdout = (run_dir / "logs" / "stdout.log").read_text(encoding="utf-8")
+                self.assertIn("RuntimeError: ComfyUI failed at node '3' (KSampler): RuntimeError: mat1 and mat2 shapes cannot be multiplied", stdout)
+                [failure] = [record for record in (json.loads(path.read_text(encoding="utf-8")) for path in (run_dir / "realizations").glob("*.json"))
+                             if record.get("state") == "failed"]
+                self.assertEqual(failure["failed_case_id"], "broken")
+                self.assertIn("ComfyUI failed at node '3' (KSampler): RuntimeError: mat1 and mat2 shapes cannot be multiplied", failure["error"])
+                self.assertNotIn("completed without returning any images", failure["error"])
+                self.assertNotIn("Traceback", failure["error"])
+                self.assertNotIn("a private prompt", failure["error"])
+
     def test_a_shared_checkpoint_without_an_id_still_gets_its_lora_on_runpod(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             [(workflow, record)] = self._render_baseline_and_lora(Path(directory), "runpod", shared=True)
@@ -1102,6 +1149,70 @@ class RenderCasesLaunchTests(unittest.TestCase):
             stdout = (run_dir / "logs" / "stdout.log").read_text(encoding="utf-8")
             self.assertEqual(stdout.count("queued legacy seed="), 2)
             self.assertNotIn("queued case=", stdout)
+
+
+def _comfyui_error_history(event: str, *, exception_message: str = "mat1 and mat2 shapes cannot be multiplied") -> dict[str, Any]:
+    """A /history entry as ComfyUI's PromptQueue.task_done writes it for a failed prompt."""
+    details: dict[str, Any] = {"prompt_id": "prompt-1", "node_id": "3", "node_type": "KSampler", "executed": ["6", "7"], "timestamp": 1}
+    if event == "execution_error":
+        details.update({
+            "exception_message": exception_message,
+            "exception_type": "RuntimeError",
+            "traceback": ["Traceback (most recent call last):\n", '  File "/home/user/ComfyUI/execution.py"\n'],
+            "current_inputs": {"text": ["a private prompt"]},
+            "current_outputs": ["6", "7"],
+        })
+    return {
+        "prompt": [0, "prompt-1", {}, {}, []],
+        "outputs": {},
+        "status": {"status_str": "error", "completed": False, "messages": [["execution_start", {"prompt_id": "prompt-1", "timestamp": 0}], [event, details]]},
+        "meta": {},
+    }
+
+
+class ComfyUIHistoryTests(unittest.TestCase):
+    """ComfyUIClient.wait reads what ComfyUI wrote to /history for Kura's prompt."""
+
+    @staticmethod
+    def _client(entry: dict[str, Any]) -> render_module.ComfyUIClient:
+        client = render_module.ComfyUIClient("http://127.0.0.1:8188", 5)
+        client._json = lambda path, payload=None: {"prompt-1": entry}  # type: ignore[method-assign]
+        return client
+
+    def test_a_failed_node_raises_with_comfyuis_own_error(self) -> None:
+        with self.assertRaises(RuntimeError) as raised:
+            self._client(_comfyui_error_history("execution_error")).wait("prompt-1")
+        message = str(raised.exception)
+        self.assertEqual(message, "ComfyUI failed at node '3' (KSampler): RuntimeError: mat1 and mat2 shapes cannot be multiplied")
+
+    def test_the_error_leaves_out_traceback_and_inputs(self) -> None:
+        with self.assertRaises(RuntimeError) as raised:
+            self._client(_comfyui_error_history("execution_error")).wait("prompt-1")
+        self.assertNotIn("Traceback", str(raised.exception))
+        self.assertNotIn("/home/user", str(raised.exception))
+        self.assertNotIn("a private prompt", str(raised.exception))
+
+    def test_a_long_exception_message_is_cut(self) -> None:
+        with self.assertRaises(RuntimeError) as raised:
+            self._client(_comfyui_error_history("execution_error", exception_message="x" * 5000)).wait("prompt-1")
+        self.assertLess(len(str(raised.exception)), 1200)
+
+    def test_a_prompt_interrupted_in_comfyui_says_so(self) -> None:
+        with self.assertRaises(RuntimeError) as raised:
+            self._client(_comfyui_error_history("execution_interrupted")).wait("prompt-1")
+        self.assertEqual(str(raised.exception), "ComfyUI interrupted the prompt at node '3' (KSampler)")
+
+    def test_an_error_without_a_node_message_still_fails(self) -> None:
+        entry = {"outputs": {}, "status": {"status_str": "error", "completed": False, "messages": []}}
+        with self.assertRaisesRegex(RuntimeError, "^ComfyUI failed the prompt without saying which node$"):
+            self._client(entry).wait("prompt-1")
+
+    def test_a_successful_prompt_returns_its_images(self) -> None:
+        entry = {"outputs": {"9": {"images": [{"filename": "a.png", "subfolder": "", "type": "output"}]}}, "status": {"status_str": "success", "completed": True, "messages": []}}
+        self.assertEqual(self._client(entry).wait("prompt-1"), [{"filename": "a.png", "subfolder": "", "type": "output"}])
+
+    def test_an_entry_without_status_keeps_the_old_reading(self) -> None:
+        self.assertEqual(self._client({"outputs": {}}).wait("prompt-1"), [])
 
 
 class RenderCasesMonitorTests(unittest.TestCase):

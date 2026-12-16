@@ -1097,6 +1097,31 @@ def _runtime_checkpoint_provenance(runtime_cases: list[dict[str, Any]]) -> dict[
     return details
 
 
+def _comfyui_prompt_failure(record: Any) -> str | None:
+    """Say why ComfyUI failed a prompt, from its /history entry; None when it did not fail.
+
+    ComfyUI marks a failed prompt with status_str "error" and leaves its outputs empty; the
+    execution_error or execution_interrupted message names the node. Only the node and the
+    exception are kept: the traceback and the node's inputs carry paths and prompt text.
+    """
+    status_entry = record.get("status") if isinstance(record, dict) else None
+    if not isinstance(status_entry, dict) or status_entry.get("status_str") != "error":
+        return None
+    messages = status_entry.get("messages")
+    for message in reversed(messages if isinstance(messages, list) else []):
+        if not (isinstance(message, list) and len(message) == 2 and isinstance(message[1], dict)):
+            continue
+        name, details = message
+        node = f"node {details.get('node_id')!r} ({details.get('node_type')})"
+        if name == "execution_error":
+            reason = f"{details.get('exception_type')}: {details.get('exception_message')}"
+            return f"ComfyUI failed at {node}: {reason[:1000]}"
+        if name == "execution_interrupted":
+            # Not "outside Kura": on a ComfyUI that ignores prompt_id, another Kura run's stop interrupts it.
+            return f"ComfyUI interrupted the prompt at {node}"
+    return "ComfyUI failed the prompt without saying which node"
+
+
 class ComfyUIClient:
     def __init__(self, endpoint: str, timeout: int) -> None:
         self.endpoint = endpoint.rstrip("/")
@@ -1171,6 +1196,9 @@ class ComfyUIClient:
         while time.monotonic() < deadline:
             history = self._json(f"/history/{urllib.parse.quote(prompt_id)}")
             record = history.get(prompt_id, {})
+            failure = _comfyui_prompt_failure(record)
+            if failure is not None:
+                raise RuntimeError(failure)
             outputs = record.get("outputs")
             if isinstance(outputs, dict):
                 images = [image for output in outputs.values() if isinstance(output, dict) for image in output.get("images", [])]
