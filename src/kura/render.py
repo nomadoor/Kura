@@ -45,7 +45,8 @@ def now() -> str:
 
 
 def digest(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    with path.open("rb") as handle:
+        return "sha256:" + hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def load_optional_yaml(path: Path) -> dict[str, Any]:
@@ -1018,6 +1019,7 @@ def _freeze_case_images(run_dir: Path, source_path: Path, cases: list[dict[str, 
 
 def _freeze_case_checkpoints(workspace: Path, cases: list[dict[str, Any]]) -> None:
     identities: dict[str, tuple[str, Any]] = {}
+    observed_by_file: dict[Path, str] = {}  # one hash per checkpoint file, however many cases use it
     for case in cases:
         checkpoint = case.get("checkpoint")
         if not isinstance(checkpoint, dict):
@@ -1025,7 +1027,10 @@ def _freeze_case_checkpoints(workspace: Path, cases: list[dict[str, Any]]) -> No
         candidate = _workspace_path(workspace, checkpoint.get("path"))
         if candidate is None or not candidate.is_file():
             raise ValueError(f"case {case['id']} checkpoint {checkpoint.get('path')!r} is not a file; a checkpoint path names a file Kura can hash")
-        observed = digest(candidate)
+        resolved = candidate.resolve()
+        observed = observed_by_file.get(resolved)
+        if observed is None:
+            observed = observed_by_file[resolved] = digest(candidate)
         if checkpoint.get("hash") is not None and checkpoint["hash"] != observed:
             raise ValueError(
                 f"case {case['id']} checkpoint hash {checkpoint['hash']!r} does not match {checkpoint['path']} ({observed}); "

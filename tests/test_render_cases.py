@@ -227,6 +227,28 @@ class RenderCasesCompileTests(unittest.TestCase):
             compile_render(root, run_dir)
             self.assertTrue(all("checkpoint" not in row for row in _resolved_cases(run_dir)))
 
+    def test_a_checkpoint_shared_by_cases_is_hashed_once_and_streamed(self) -> None:
+        # A checkpoint is often gigabytes: read it in pieces, once per compile, however many cases use it.
+        import kura.render as render
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            rows = [_case(name, step=None, prompt=name, seed=index, strength=1.0, cfg=4.0) for index, name in enumerate("abc")]
+            shared = _checkpoint(1800)
+            run_dir = _workspace(root, cases=rows, shared_checkpoint=shared)
+            _write_checkpoint(root, shared, b"shared")
+            original_read_bytes = Path.read_bytes
+
+            def read_bytes(path: Path) -> bytes:
+                if path.suffix == ".safetensors":
+                    raise AssertionError("read the whole checkpoint")
+                return original_read_bytes(path)
+
+            with patch("kura.render.digest", wraps=render.digest) as hashed, patch.object(Path, "read_bytes", read_bytes):
+                compile_render(root, run_dir)
+            self.assertEqual(sum(1 for call in hashed.call_args_list if Path(call.args[0]).name == Path(shared["path"]).name), 1)
+            self.assertEqual({row["checkpoint"]["hash"] for row in _resolved_cases(run_dir)}, {_digest(b"shared")})
+
     def test_sidecar_lora_insert_allows_baseline_and_lora_cases_in_one_queue(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

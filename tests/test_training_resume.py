@@ -1176,6 +1176,42 @@ class TrainingStateArtifactTests(unittest.TestCase):
         (candidate / "random_states_0.pkl").write_bytes(_torch_archive_bytes(b"rng-" + content))
         return candidate
 
+    def test_publication_hashes_each_file_once_before_and_once_after_the_copy(self) -> None:
+        # The rename that publishes the copy does not change its bytes, so they are not hashed a third time.
+        import kura.training_artifacts as artifacts
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "runs" / "source").mkdir(parents=True)
+            candidate = self._candidate(root, "candidate", b"1")
+            with patch("kura.training_artifacts._sha256_file", wraps=artifacts._sha256_file) as hashed:
+                published = publish_training_state(
+                    root, source_run="source", source_realization=None, backend="sd-scripts", observed_step=1,
+                    candidate=candidate, native_format="accelerate-state-directory",
+                    restoration_contract={"level": "best_effort_resume", "restored": [], "not_restored": []},
+                )
+            self.assertEqual(hashed.call_count, 2 * len(published["files"]))
+            verify_training_state(root, published)
+
+    def test_selection_verifies_the_newest_state_first_and_stops_there(self) -> None:
+        import kura.training_artifacts as artifacts
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "runs" / "source").mkdir(parents=True)
+            for step in (100, 200):
+                publish_training_state(
+                    root, source_run="source", source_realization=None, backend="sd-scripts", observed_step=step,
+                    candidate=self._candidate(root, f"candidate-{step}", str(step).encode()), native_format="accelerate-state-directory",
+                    restoration_contract={"level": "best_effort_resume", "restored": [], "not_restored": []},
+                )
+            with patch("kura.training_artifacts.verify_training_state", wraps=artifacts.verify_training_state) as verified:
+                self.assertEqual(select_training_state(root, "source")["observed_step"], 200)
+            self.assertEqual(verified.call_count, 1)
+            newest = select_training_state(root, "source")
+            (root / newest["payload"] / "optimizer.bin").write_bytes(b"damaged")
+            self.assertEqual(select_training_state(root, "source")["observed_step"], 100)
+
     def test_publication_hashes_complete_state_and_retains_latest_two(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
