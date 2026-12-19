@@ -933,10 +933,10 @@ def _acknowledge_stop(run_dir: Path, request: Path) -> None:
 
 def _settle_unconfirmed_creates(run_dir: Path) -> None:
     """Find by name any Pod a launch cut short may have created, so it can be deleted or followed."""
-    from kura.executors.runpod import resolve_runpod_create_intents, unresolved_create_intents
+    from kura.executors.runpod import RUNPOD_LAUNCH_LOCK, resolve_runpod_create_intents, unresolved_create_intents
 
     if unresolved_create_intents(run_dir, "runpod"):
-        with file_lock(run_dir / ".locks" / "runpod-launch.lock", blocking=False):
+        with file_lock(run_dir / ".locks" / RUNPOD_LAUNCH_LOCK, blocking=False):
             for line in resolve_runpod_create_intents(run_dir):
                 _log(f"{run_dir.name}: {line}")
 

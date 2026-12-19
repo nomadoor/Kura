@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import tempfile
@@ -171,3 +172,8 @@ def atomic_write_json(path: Path, value: Any) -> None:
 
 def atomic_write_yaml(path: Path, value: Any) -> None:
     atomic_write_text(path, dump_yaml(value))
+
+
+def sha256_file(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
