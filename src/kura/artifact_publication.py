@@ -2,24 +2,15 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import secrets
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from kura.fsio import atomic_write_json
+from kura.fsio import atomic_write_json, sha256_file
 from kura.records import names_realization, record, without_record_fields
 from kura.training_artifacts import is_training_state_output, validate_safetensors_file
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def output_contract(run_dir: Path) -> dict[str, Any] | None:
@@ -169,7 +160,7 @@ def publish_outputs(
                 except ValueError as exc:
                     raise ValueError(f"invalid safetensors output: {path.relative_to(run_dir)}: {exc}") from exc
                 adapter_count += 1
-            digest = _sha256(path)
+            digest = sha256_file(path)
             after = path.stat()
             if (before.st_size, before.st_mtime_ns, before.st_ino) != (after.st_size, after.st_mtime_ns, after.st_ino):
                 raise ValueError(f"output changed during publication: {path.relative_to(run_dir)}")

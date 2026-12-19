@@ -12,15 +12,8 @@ dependencies = [
     "platformdirs>=4,<5",
     "plotext>=5.3.2,<6",
     "PyYAML>=6.0,<7",
-    "pyperclip>=1.9.0,<2",
     "rich>=13.7,<16",
     "textual>=6.6.0,<9",
-    "textual-plotext>=1.0.1,<2",
-]
-
-[project.optional-dependencies]
-object-staging = [
-    "boto3>=1.43.34,<2",
 ]
 
 [project.scripts]

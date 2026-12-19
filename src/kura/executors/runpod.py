@@ -48,6 +48,10 @@ class RunPodAPIError(ValueError):
         self.status_code = status_code
 
 
+# Held by every RunPod launch and by settling its create intents, so two never act on one Pod create.
+RUNPOD_LAUNCH_LOCK = "runpod-launch.lock"
+
+
 def runpod_key_refused(exc: BaseException) -> bool:
     """Whether a failure means RunPod will not accept the RunPod API key Kura holds: RunPod
     answered 401 or 403, or RUNPOD_API_KEY is not set. Retrying cannot clear it until the key is fixed."""

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import hashlib
 import json
 import os
 import re
@@ -38,7 +37,7 @@ from kura.artifact_publication import recorded_output_paths
 from kura.backends import trainer_cache_outputs
 from kura.executors import _apply_stdout_progress, _redact_secret_text
 from kura.executors.runpod import LEASE_DEADLINE_PATH, POD_SELF_DELETE_FUNCTION, _runpod_pod_or_none, format_cost_ceiling, pod_cost_ceiling, pod_may_exist, runpod_api_key, runpod_key_refused, runpod_pod_runtime, runpod_ssh_endpoint
-from kura.fsio import append_line_durably, atomic_write_json
+from kura.fsio import append_line_durably, atomic_write_json, sha256_file as _sha256_file
 from kura.records import record
 from kura.yamlio import load_yaml_mapping as _load_yaml
 from kura.workspace import run_path as _run_path
@@ -175,14 +174,6 @@ def _upload_progress_sampler(
             record_launch_phase(run_dir, realization_id, "upload_progress", bytes=already_sent + size)
 
     return sample
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _link_or_copy_snapshot_file(

@@ -37,25 +37,19 @@ from kura.opener import open_path
 from kura.run_results import results_folder, train_run_results
 from kura.executors.common import DEFAULT_MAX_LEASE_SEC, CLEANUP_ELIGIBLE_STATES, quiet_run_notice, run_finished, run_quiet_since
 from kura.executors.docker import DOCKER_LAUNCH_LOCK, docker_daemon_problem, docker_data_location, resolve_docker_create_intents
-from kura.executors.runpod import resolve_runpod_create_intents, run_without_status_problem, unresolved_create_intents
+from kura.executors.runpod import RUNPOD_LAUNCH_LOCK, resolve_runpod_create_intents, run_without_status_problem, unresolved_create_intents
 from kura.hf_cache import remove_repository, sweep_payloads
 from kura.fsio import FileLockBusy, atomic_write_json, atomic_write_text, create_new_files, file_lock
 from kura.fsio import atomic_write_yaml as _dump_yaml
 from kura.records import record
 from kura.init_templates import cmd_init
 from kura.model_requirements import declared_model_requirements
-from kura.notifications import notification_channels as _notification_channels
-from kura.notifications import notify as _notify
 from kura.paths import inspect_workspace_symlinks, local_docker_mounts, relative_symlink_target, to_workspace_relative
 from kura.render import compile_render
 from kura.run_envelope import backend_config, capacity_policy, common_recipe, resume_intent, resume_step_request, resume_target_step, run_executor, training_state_policy, validate_train_run_fields, validated_recipe, without_retired_train_run_keys, SettingsRefused, gpu_choice_problem
 from kura.provenance import adapter_source_identity, image_reference_identity, training_runtime_contract
 from kura.run_commands import _parse_duration_seconds
-from kura.run_commands import _runpod_run_over_ssh
 from kura.run_commands.runpod_ssh import cmd_run_lease
-from kura.run_commands import _runpod_secret_env_payload
-from kura.run_commands import _select_remote_outputs
-from kura.run_commands import _sync_runpod_remote_stdout
 from kura.run_commands import _try_observe_runpod_remote_exit
 from kura.run_commands import _try_sync_runpod_remote_stdout
 from kura.run_commands import cmd_run_download
@@ -67,7 +61,6 @@ from kura.run_commands import cmd_run_logs
 from kura.run_commands import cmd_run_plan
 from kura.run_commands import cmd_run_pull
 from kura.run_commands import cmd_run_stop
-from kura.tui import run_textual_monitor
 from kura.reclaim import CLASSES, became_in_use, read_run_status as read_status_for_cleanup, reclaim_inventory, record_reclaim, render_users, run_containers, run_done, select_reclaim
 from kura.training_artifacts import ResumeSourceMismatch, compile_resume_lock, recipe_fingerprint, remove_training_states, select_training_state, training_state_contract, training_state_reference_lock
 from kura.workspace import comfyui_endpoint
@@ -866,7 +859,7 @@ def cmd_run_reconcile(args: argparse.Namespace) -> int:
                 return 1
         if unresolved_create_intents(run_dir, "runpod"):
             try:
-                with file_lock(run_dir / ".locks" / "runpod-launch.lock", blocking=False):
+                with file_lock(run_dir / ".locks" / RUNPOD_LAUNCH_LOCK, blocking=False):
                     for line in resolve_runpod_create_intents(run_dir):
                         print(line, file=sys.stderr)
             except FileLockBusy:
@@ -1704,6 +1697,9 @@ def cmd_index_rebuild(_: argparse.Namespace) -> int:
 
 
 def cmd_monitor(args: argparse.Namespace) -> int:
+    # Imported here: Textual takes a third of every other command's startup.
+    from kura.tui import run_textual_monitor
+
     try:
         return run_textual_monitor(_require_workspace(), interval=args.interval, stale_after=args.stale_after, limit=args.limit, include_drafts=args.all)
     except ValueError as exc:
@@ -1712,6 +1708,8 @@ def cmd_monitor(args: argparse.Namespace) -> int:
 
 
 def cmd_run_watch(args: argparse.Namespace) -> int:
+    from kura.tui import run_textual_monitor
+
     try:
         return run_textual_monitor(_require_workspace(), interval=args.interval, initial_run_id=args.run_id)
     except ValueError as exc:
