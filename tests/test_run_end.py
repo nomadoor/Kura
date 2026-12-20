@@ -116,10 +116,52 @@ class FailedRunStateErrorTests(unittest.TestCase):
 class RelaunchTests(unittest.TestCase):
     def test_a_new_launch_forgets_the_last_launchs_exit_and_collection(self) -> None:
         # Otherwise a stop of the new Pod would skip its confirmation as if it were collected.
-        from kura.executors.runpod import PER_LAUNCH_STATUS_FIELDS
+        from kura.executors.common import PER_LAUNCH_STATUS_FIELDS
 
         for field in ("pod_id", "downloaded_run", "remote_state", "remote_exit_code", "remote_ended"):
             self.assertIn(field, PER_LAUNCH_STATUS_FIELDS)
+
+    def test_a_create_intent_forgets_the_last_launch_on_every_executor(self) -> None:
+        # While the new launch is `launching`, the last one's step and stop reason are not its.
+        from kura.executors.common import PER_LAUNCH_STATUS_FIELDS, PROGRESS_FIELDS
+        from kura.executors.docker import _write_container_create_intent
+        from kura.executors.runpod import _write_create_intent
+
+        for field in ("container_id", "stop_reason", *PROGRESS_FIELDS):
+            self.assertIn(field, PER_LAUNCH_STATUS_FIELDS)
+        previous = {field: "previous" for field in PER_LAUNCH_STATUS_FIELDS}
+        writers = {
+            "docker": lambda run_dir: _write_container_create_intent(run_dir, "r2", "kura-run-r2", {}),
+            "runpod": lambda run_dir: _write_create_intent(run_dir, "r2", pod_name="kura-run-r2", request={}, image="image", logs_path="logs"),
+        }
+        kept: dict[str, dict[str, object]] = {}
+        for executor, write in writers.items():
+            with self.subTest(executor), tempfile.TemporaryDirectory() as directory:
+                run_dir = Path(directory) / "run"
+                (run_dir / "realizations").mkdir(parents=True)
+                (run_dir / "status.json").write_text(json.dumps({"state": "failed", "capacity_wait": {"rounds": 2}, **previous}), encoding="utf-8")
+                write(run_dir)
+                status = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
+                self.assertEqual(status["state"], "launching")
+                self.assertEqual([field for field in PER_LAUNCH_STATUS_FIELDS if field in status], [])
+                self.assertEqual(status["capacity_wait"], {"rounds": 2})
+                kept[executor] = {key: value for key, value in status.items() if key != "host"}
+        self.assertEqual(kept["docker"], kept["runpod"])
+
+    def test_pointing_status_at_a_launch_forgets_the_last_launch_on_every_executor(self) -> None:
+        from kura.executors.common import PER_LAUNCH_STATUS_FIELDS, point_status_at_launch
+
+        realizations = {
+            "docker launch_failed": ({"executor": "docker", "state": "launch_failed", "container": None}, False),
+            "runpod launch_failed": ({"executor": "runpod", "state": "launch_failed", "pod": None}, False),
+            "runpod queued": ({"executor": "runpod", "state": "queued", "pod": None}, True),
+        }
+        for name, (realization, keeps_wait) in realizations.items():
+            with self.subTest(name):
+                latest = {"capacity_wait": {"rounds": 2}, **{field: "previous" for field in PER_LAUNCH_STATUS_FIELDS}}
+                point_status_at_launch(latest, "r2", realization)
+                self.assertEqual([field for field in PER_LAUNCH_STATUS_FIELDS if field in latest], [])
+                self.assertEqual("capacity_wait" in latest, keeps_wait)
 
 
 class EndTimeTests(unittest.TestCase):

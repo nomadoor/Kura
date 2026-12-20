@@ -28,7 +28,7 @@ from kura.runtime_io import validated_write_roots
 from kura.container_scripts.ai_toolkit_models import RECORD_SUFFIX as AI_TOOLKIT_MODELS_RECORD_SUFFIX
 from kura.secrets import MissingSecret, bearer_request, container_secrets_record, declared_secret, runpod_ssh_key, undeclared_secret_refusal
 from kura.storage import ensure_free_bytes
-from kura.executors.common import DEFAULT_MAX_LEASE_SEC, kura_container_env, CONTAINER_WORKSPACE, sleep_checking_stop, CREATE_INTENT_SUFFIX, TERMINAL_STATES, append_capacity_wait, point_status_at_launch, settle_status_from_realization, unresolved_create_intents, write_create_unconfirmed, write_stop_record, _event_exists, append_run_event, dataset_input_drift_warning, _is_secret, _load_status, _apply_stdout_progress, _mutate_run_status, _now, _realization_id, _redact_secret_text, _run_operation_lock, _safe_env, _write_json, _write_observation, record_launch_phase, format_seconds
+from kura.executors.common import DEFAULT_MAX_LEASE_SEC, PER_LAUNCH_STATUS_FIELDS, kura_container_env, CONTAINER_WORKSPACE, sleep_checking_stop, CREATE_INTENT_SUFFIX, TERMINAL_STATES, append_capacity_wait, point_status_at_launch, settle_status_from_realization, unresolved_create_intents, write_create_unconfirmed, write_stop_record, _event_exists, append_run_event, dataset_input_drift_warning, _is_secret, _load_status, _apply_stdout_progress, _mutate_run_status, _now, _realization_id, _redact_secret_text, _run_operation_lock, _safe_env, _write_json, _write_observation, record_launch_phase, format_seconds
 from kura.executors.common import confirm_launch, create_intent_executor, is_realization_record, request_confirmed_at, host_time, in_capacity_wait
 from kura.container_scripts import script_source
 from kura.records import record as as_record
@@ -733,13 +733,6 @@ def _write_create_intent(run_dir: Path, realization_id: str, *, pod_name: str, r
             latest.pop(key, None)
 
     _mutate_run_status(run_dir, mutate)
-
-
-# Status fields that describe one launch's Pod; a new launch starts without them.
-PER_LAUNCH_STATUS_FIELDS = (
-    "pod_id", "last_observation", "pod_stopped_at", "pod_missing_at",
-    "remote_state", "remote_exit_code", "remote_ended", "remote_exit", "last_remote_exit_observation", "downloaded_run",
-)
 
 
 def confirm_runpod_billing(
@@ -1472,8 +1465,8 @@ def _create_pod(
 
             def mutate_queued(latest: dict[str, Any], capacity_wait: dict[str, Any] = capacity_wait) -> None:
                 latest.update({"state": "queued", "started": None, "ended": None, "exit_code": None, "host": "runpod", "capacity_wait": capacity_wait})
-                latest.pop("pod_id", None)
-                latest.pop("last_observation", None)
+                for key in PER_LAUNCH_STATUS_FIELDS:
+                    latest.pop(key, None)
 
             _mutate_run_status(run_dir, mutate_queued)
             backoff = min(2 ** min(transient_rounds, 4), 10) if transient_probe or transient_rounds else 1
