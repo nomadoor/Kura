@@ -19,6 +19,31 @@ def png_bytes(width: int, height: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", width, height) + b"\x08\x02\x00\x00\x00" + b"\x00" * 16
 
 
+def lossless_webp_bytes(width: int, height: int) -> bytes:
+    bits = (width - 1) | ((height - 1) << 14)
+    chunk = b"\x2f" + bits.to_bytes(4, "little") + b"\x00" * 8
+    return b"RIFF" + struct.pack("<I", 4 + 8 + len(chunk)) + b"WEBP" + b"VP8L" + struct.pack("<I", len(chunk)) + chunk
+
+
+class ImageSizeTests(unittest.TestCase):
+    def test_a_lossless_webp_reports_its_size(self) -> None:
+        from kura.dataset_inspect import _image_size
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.webp"
+            path.write_bytes(lossless_webp_bytes(1024, 768))
+            self.assertEqual(_image_size(path), (1024, 768))
+
+    def test_only_the_head_of_an_image_is_read(self) -> None:
+        from kura.dataset_inspect import _image_size
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "a.png"
+            path.write_bytes(png_bytes(640, 480) + b"\x00" * (256 * 1024))
+            with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("read the whole file")):
+                self.assertEqual(_image_size(path), (640, 480))
+
+
 class DatasetInspectTests(unittest.TestCase):
     def test_a_folder_of_images_and_captions_is_counted_from_the_caption_text(self) -> None:
         # Before items.jsonl exists, the captions are the .txt files beside the images.
