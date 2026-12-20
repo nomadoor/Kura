@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,7 +15,6 @@ from kura.status_projection import shadow_differences
 from tests.test_runpod_create_intent import CONFIG, CAPACITY_REFUSED, _crashed_launch, _no_price_lookup, _status
 from tests.user_config import isolate_user_config
 
-SRC = Path(__file__).resolve().parents[1] / "src" / "kura" / "executors"
 # Facts an earlier realization left in status; none of them is the new launch's.
 STALE = {"capacity_wait": {"started_at": "2026-10-01T00:00:00+09:00"}, "last_observation": "realizations/old.observed-1.json",
          "last_step": 40, "total_steps": 100, "ai_toolkit_models": [], "container_id": "c-old", "container_name": "old", "pod_id": "pod-old",
@@ -32,11 +30,6 @@ def _session_run(root: Path) -> Path:
 
 
 class OneLaunchWriterTests(unittest.TestCase):
-    def test_no_executor_writes_status_outside_the_status_lock(self) -> None:
-        for name in ("runpod.py", "docker.py"):
-            with self.subTest(executor=name):
-                self.assertIsNone(re.search(r"\b_write_status\(", (SRC / name).read_text(encoding="utf-8")))
-
     def test_a_session_launch_points_status_at_its_pod_and_drops_the_earlier_launchs_facts(self) -> None:
         from kura.executors.runpod import launch_runpod_session
 

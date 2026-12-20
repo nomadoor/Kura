@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import base64
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -29,7 +27,7 @@ from kura.dataset_manifest import CAPTION_SUFFIXES
 from kura.executors.common import STARTING_STATES, UNSUCCESSFUL_STATES
 from kura.opener import open_path, open_url
 from kura.run_results import train_run_results
-from kura.monitor import DRAFT_STATE, RunDataset, RunSummary, _collect_run_ids, _format_seconds_per_iter, collect_run_summaries, collect_run_summary, loss_sparkline, step_fraction
+from kura.monitor import DRAFT_STATE, RunDataset, RunSummary, _collect_run_ids, _format_seconds_per_iter, collect_run_summary, step_fraction
 
 
 FG = "#c5cdf0"
@@ -415,7 +413,7 @@ class RunRow(Static):
         if self.summary is None:
             return Text("  none", style=MUTED)
         summary = self.summary
-        dot = _state_dot(summary)
+        dot = "●"
         is_render = summary.type == "render"
         badge = "R" if is_render else "T"
         badge_style = "bold #bb9af7" if is_render else "bold #7aa2f7"
@@ -1800,25 +1798,8 @@ def _runpod_pod_url(pod_id: str | None) -> str | None:
 
 
 def _copy_text(value: str, screen: Screen[Any]) -> None:
-    if hasattr(screen.app, "copy_to_clipboard"):
-        try:
-            screen.app.copy_to_clipboard(value)  # type: ignore[attr-defined]
-            return
-        except Exception:
-            pass
-    try:
-        import pyperclip
-
-        pyperclip.copy(value)
-        return
-    except Exception:
-        pass
-    encoded = base64.b64encode(value.encode("utf-8")).decode("ascii")
-    os.write(1, f"\033]52;c;{encoded}\a".encode("ascii"))
-
-
-def _state_dot(summary: RunSummary) -> str:
-    return "●"
+    # Textual writes the terminal's clipboard sequence (OSC 52); a terminal without it copies nothing.
+    screen.app.copy_to_clipboard(value)
 
 
 def _state_style(summary: RunSummary) -> str:

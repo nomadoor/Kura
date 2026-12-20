@@ -415,10 +415,7 @@ def _verify_staged_files(run_dir: Path, record: dict[str, Any]) -> None:
                     ):
                         raise ValueError(f"staged transfer archive member differs: {item['archive_name']}; stage it again")
                     extracted = stream.extractfile(member)
-                    digest = hashlib.sha256()
-                    for chunk in iter(lambda: extracted.read(_CHUNK), b""):
-                        digest.update(chunk)
-                    if digest.hexdigest() != item["sha256"]:
+                    if hashlib.file_digest(extracted, "sha256").hexdigest() != item["sha256"]:
                         raise ValueError(f"staged transfer archive member content differs: {item['archive_name']}; stage it again")
                 if next(members, None) is not None:
                     raise ValueError("staged transfer archive has extra members; stage it again")
@@ -438,11 +435,8 @@ def _verify_staged_files(run_dir: Path, record: dict[str, Any]) -> None:
 
 
 def _sha256_entry(item: dict[str, Any]) -> str:
-    digest = hashlib.sha256()
     with os.fdopen(_open_beneath(item["root"], item["relative"]), "rb") as handle:
-        for chunk in iter(lambda: handle.read(_CHUNK), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def _entry_stat(item: dict[str, Any]) -> os.stat_result:

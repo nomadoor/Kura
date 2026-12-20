@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from kura.monitor import RunSummary, collect_run_summaries, loss_sparkline
+from kura.monitor import RunSummary, collect_run_summaries
 from kura.container_scripts import hf_download
 from kura.tui import KuraMonitorApp, MonitorScreen, _status_bar
 
@@ -138,10 +138,6 @@ class MonitorProjectionTests(unittest.TestCase):
         self.assertEqual(summaries["rejected"].state, "unreadable")
         self.assertIn("unsupported backend", summaries["rejected"].activity)
         self.assertNotEqual(summaries["current"].state, "unreadable")
-
-    def test_sparkline_tracks_increasing_values(self) -> None:
-        line = loss_sparkline([1, 2, 3, 4], width=4)
-        self.assertEqual(line, "▁▃▆█")
 
     def test_collect_run_summaries_tolerates_missing_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
