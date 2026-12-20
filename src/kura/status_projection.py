@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from kura.executors.common import TERMINAL_STATES, host_time, latest_launch_id
+from kura.fsio import read_json_object
 from kura.records import realization_reference
 
 COVERED_FIELDS = (
@@ -29,11 +30,7 @@ TERMINAL = TERMINAL_STATES
 
 
 def _read(path: Path) -> dict[str, Any] | None:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_json_object(path)
 
 
 def _last_line(path: Path) -> dict[str, Any] | None:

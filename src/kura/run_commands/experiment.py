@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from kura.fsio import read_json_object
 from kura.training_artifacts import checkpoint_files, checkpoint_step, displayed_final_step
 from kura.yamlio import YAMLError, load_run_yaml
 from kura.executors.common import format_launch_phases, format_seconds, launch_phases
@@ -45,11 +46,7 @@ def _load_mapping(path: Path) -> dict[str, Any] | None:
 
 
 def _load_json_mapping(path: Path) -> dict[str, Any] | None:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_json_object(path)
 
 
 def _note_excerpt(path: Path, *, width: int = 120) -> str | None:

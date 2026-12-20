@@ -21,7 +21,7 @@ from kura.container_scripts.ai_toolkit_models import list_model_files
 from kura import doctor
 from kura.backends import trainer_cache_outputs
 from kura.executors.common import CLEANUP_ELIGIBLE_STATES, run_finished, unresolved_create_intents
-from kura.fsio import atomic_write_json
+from kura.fsio import atomic_write_json, read_json_object
 from kura.hf_cache import hub_usage
 from kura.images import PINNED_IMAGES, effective_image
 from kura.paths import AI_TOOLKIT_MODELS_PATH, LEGACY_AI_TOOLKIT_CACHE, local_hf_cache
@@ -43,11 +43,7 @@ _HUB_PREFIXES = {"models": "", "datasets": "datasets/", "spaces": "spaces/"}
 
 
 def _read_json(path: Path) -> dict[str, Any]:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return value if isinstance(value, dict) else {}
+    return read_json_object(path) or {}
 
 
 def _when(value: Any) -> datetime | None:
@@ -69,11 +65,7 @@ def _mtime(path: Path) -> str | None:
 
 def read_run_status(run_dir: Path) -> dict[str, Any] | None:
     """A run's status.json, or None when it is missing or cannot be read."""
-    try:
-        value = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_json_object(run_dir / "status.json")
 
 
 def run_done(run_dir: Path, status: dict[str, Any] | None) -> bool:

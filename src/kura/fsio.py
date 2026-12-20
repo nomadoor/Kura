@@ -177,3 +177,13 @@ def atomic_write_yaml(path: Path, value: Any) -> None:
 def sha256_file(path: Path) -> str:
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def read_json_object(path: Path) -> dict[str, Any] | None:
+    """A JSON record that is an object, or None when it is missing, unreadable, not UTF-8, not JSON, or
+    not an object. For readers that show or follow records; a reader that must refuse a bad record reads it itself."""
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
