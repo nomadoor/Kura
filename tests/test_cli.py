@@ -34,7 +34,9 @@ from kura.backends.musubi_datasets import MUSUBI_AUDIO_SUFFIXES, MUSUBI_IMAGE_SU
 from kura.backends.musubi_command import display_musubi_tuner
 from kura.backends.musubi_models import _musubi_model_lock, musubi_model_download_specs, requirements_musubi
 from kura.backends.registry import validate_backend_config
-from kura.cli import build_parser, _docker_cleanup_image, _notification_channels, _notify, _parse_duration_seconds, _runpod_run_over_ssh, _runpod_secret_env_payload, _select_remote_outputs, _sync_runpod_remote_stdout, _workspace, cmd_cleanup, cmd_dataset_validate, cmd_doctor_comfyui, cmd_doctor_disk, cmd_doctor_docker, cmd_doctor_musubi, cmd_doctor_runpod, cmd_doctor_sd_scripts, cmd_doctor_workspace, cmd_fix_links, cmd_fix_permissions, cmd_image_build, cmd_init, cmd_monitor, cmd_render_launch, cmd_render_new, cmd_run_compile, cmd_run_discard, cmd_run_download, cmd_run_new, cmd_run_plan, cmd_run_prune, cmd_run_reconcile, cmd_run_status
+from kura.cli import build_parser, _docker_cleanup_image, _parse_duration_seconds, _workspace, cmd_cleanup, cmd_dataset_validate, cmd_doctor_comfyui, cmd_doctor_disk, cmd_doctor_docker, cmd_doctor_musubi, cmd_doctor_runpod, cmd_doctor_sd_scripts, cmd_doctor_workspace, cmd_fix_links, cmd_fix_permissions, cmd_image_build, cmd_init, cmd_monitor, cmd_render_launch, cmd_render_new, cmd_run_compile, cmd_run_discard, cmd_run_download, cmd_run_new, cmd_run_plan, cmd_run_prune, cmd_run_reconcile, cmd_run_status
+from kura.notifications import notification_channels as _notification_channels, notify as _notify
+from kura.run_commands import _runpod_run_over_ssh, _runpod_secret_env_payload, _select_remote_outputs, _sync_runpod_remote_stdout
 from kura.run_commands.runpod_ssh import POD_SELF_DELETE_FUNCTION, _mark_runpod_outputs_collected, _mark_runpod_outputs_collecting, _unattended_completion_shell, _record_pulled_training_states, _ssh_base, _start_ssh_master, _extract_snapshot_delta_archive, _link_or_copy_snapshot_file, _local_reusable_snapshot_source, _mutate_run_status, _pull_remote_output_items, _record_pulled_outputs, _run_operation_lock, _same_remote_output_version, _try_sync_runpod_checkpoints, validate_safetensors_file, _validated_snapshot_manifest
 from kura.executors.runpod import _runpod_lease_guard_shell
 from kura.container_scripts import script_source
@@ -1482,6 +1484,33 @@ class DoctorDockerTests(unittest.TestCase):
             self.assertIn("probe failed", payload["diagnosis"])
             self.assertEqual(list(payload)[:2], ["diagnosis", "checks"])
 
+    def test_doctor_image_commands_report_a_hung_docker_daemon(self) -> None:
+        for name, command, args in (
+            ("musubi-tuner", cmd_doctor_musubi, argparse.Namespace(skip_help=True, no_gpu=True, timeout=30.0, script_timeout=5.0, image=None)),
+            ("sd-scripts", cmd_doctor_sd_scripts, argparse.Namespace(no_gpu=True, timeout=30.0, image=None)),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "workspace.yaml").write_text(yaml.safe_dump({"docker": {}, "images": {name: f"kura/{name}:test"}}), encoding="utf-8")
+
+                def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+                    if argv[:3] == ["/usr/bin/docker", "image", "inspect"]:
+                        raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
+                    raise AssertionError(argv)
+
+                previous = Path.cwd()
+                os.chdir(root)
+                try:
+                    with patch("kura.doctor.shutil.which", return_value="/usr/bin/docker"), patch("kura.doctor.subprocess.run", side_effect=fake_run), patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                        code = command(args)
+                finally:
+                    os.chdir(previous)
+                payload = json.loads(stdout.getvalue())
+                self.assertEqual(code, 1)
+                self.assertFalse(payload["checks"]["local_image"])
+                self.assertIn("did not answer", payload["diagnosis"])
+                self.assertNotIn("not pulled", payload["diagnosis"])
+
 
 class MonitorCommandTests(unittest.TestCase):
     def test_monitor_passes_limit_to_textual_app(self) -> None:
@@ -1491,7 +1520,7 @@ class MonitorCommandTests(unittest.TestCase):
             previous = Path.cwd()
             os.chdir(root)
             try:
-                with patch("kura.cli.run_textual_monitor", return_value=0) as monitor:
+                with patch("kura.tui.run_textual_monitor", return_value=0) as monitor:
                     code = cmd_monitor(argparse.Namespace(interval=1.5, stale_after=12.0, limit=7, all=True))
             finally:
                 os.chdir(previous)

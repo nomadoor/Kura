@@ -14,7 +14,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Iterable, NamedTuple
 
-from kura.fsio import atomic_write_json, file_lock
+from kura.fsio import atomic_write_json, file_lock, sha256_file as _sha256_file
 from kura.yamlio import YAMLError, load_yaml, load_yaml_1_1
 from kura.install_source import kura_continuity
 from kura.run_envelope import common_recipe, final_step, resume_intent, training_state_policy, validated_recipe
@@ -40,14 +40,6 @@ def _locked_artifact_store(function):
             return function(workspace, *args, **kwargs)
 
     return locked
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 _DTYPE_BYTES = {

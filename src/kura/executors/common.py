@@ -286,6 +286,12 @@ def point_status_at_launch(latest: dict[str, Any], realization_id: str, realizat
     writes. Status says only what the realization says, so it agrees with its projection."""
     container = realization.get("container") if isinstance(realization.get("container"), dict) else {}
     pod = realization.get("pod") if isinstance(realization.get("pod"), dict) else {}
+    # An earlier launch's container, Pod, stop, progress, exit and collection are not this one's.
+    # How an earlier Pod stopped, kept, would make this launch's Pod look stopped to every billing check.
+    # Dropping an earlier pod_id forgets no billing Pod: a run launches again only once that launch
+    # settled (launches refuse an unresolved create intent or an unstopped recovered Pod).
+    for key in PER_LAUNCH_STATUS_FIELDS:
+        latest.pop(key, None)
     latest.update({
         "state": realization.get("state"), "last_realization": realization_reference(realization_id),
         "started": realization.get("launched_at"), "ended": realization.get("attempted_at"), "exit_code": None,
@@ -294,31 +300,14 @@ def point_status_at_launch(latest: dict[str, Any], realization_id: str, realizat
     })
     if container.get("id"):
         latest.update({"container_id": container["id"], "container_name": container.get("name")})
-    else:
-        latest.pop("container_id", None)
-        latest.pop("container_name", None)
     if pod.get("id"):
         latest["pod_id"] = pod["id"]
-    else:
-        # An earlier launch's Pod is not this one's. A run launches again only once that launch
-        # settled (a training run starts only from compiled or its own capacity wait, and launches
-        # refuse an unresolved create intent or an unstopped recovered Pod).
-        latest.pop("pod_id", None)
-    # How an earlier launch's Pod or container stopped says nothing about this one; kept, it would
-    # make this launch's Pod look stopped to every billing check.
-    for key in ("pod_stopped_at", "pod_missing_at", "stop_reason"):
-        latest.pop(key, None)
     if "ai_toolkit_models" in realization:
         latest["ai_toolkit_models"] = realization["ai_toolkit_models"]
-    else:
-        latest.pop("ai_toolkit_models", None)
     # The launch ended any capacity wait, unless it recorded that the wait goes on (a create cut short
-    # in the wait that made no Pod), and a new realization starts its own observations and progress;
-    # an earlier one's step is not its.
+    # in the wait that made no Pod).
     if realization.get("state") != "queued":
         latest.pop("capacity_wait", None)
-    for key in ("last_observation", *PROGRESS_FIELDS):
-        latest.pop(key, None)
 
 
 def settle_status_from_realization(run_dir: Path, realization_path: Path) -> dict[str, Any]:
@@ -717,10 +706,6 @@ def _load_status(run_dir: Path) -> dict[str, Any]:
     return json.loads(_status_path(run_dir).read_text(encoding="utf-8"))
 
 
-def _write_status(run_dir: Path, status: dict[str, Any]) -> None:
-    _write_json(_status_path(run_dir), record("run_status", status))
-
-
 def _mutate_run_status(run_dir: Path, mutate: Callable[[dict[str, Any]], None], *, blocking: bool = True) -> dict[str, Any]:
     """Apply a status change to the latest snapshot under an advisory lock."""
 
@@ -898,6 +883,14 @@ def early_step_pace(run_dir: Path, steps: range) -> float | None:
 
 
 PROGRESS_FIELDS = ("last_step", "total_steps", "seconds_per_iter", "current_run_step", "current_run_total_steps")
+# Status fields that describe one launch, on every executor: its container or Pod, how it stopped,
+# its progress, and its Pod's exit and collection. A new launch starts without them. `capacity_wait`
+# is not one: a create refused inside the wait keeps the wait going.
+PER_LAUNCH_STATUS_FIELDS = (
+    "container_id", "container_name", "pod_id", "last_observation", "pod_stopped_at", "pod_missing_at", "stop_reason",
+    "remote_state", "remote_exit_code", "remote_ended", "remote_exit", "last_remote_exit_observation", "downloaded_run",
+    "ai_toolkit_models", *PROGRESS_FIELDS,
+)
 
 
 def _last_line(path: Path, *, max_bytes: int = 4096) -> str | None:

@@ -505,6 +505,19 @@ def cmd_doctor_docker(_: argparse.Namespace) -> int:
     return 0 if all(value is not False for value in checks.values()) else 1
 
 
+def _local_image_problem(docker: str, image: str, label: str, checks: dict[str, Any], diagnostics: dict[str, Any]) -> str | None:
+    """Whether `image` is in the local Docker store, for a doctor report: None when it is, else the
+    diagnosis, which tells a hung daemon apart from an image that is not pulled yet."""
+    inspected = _docker_run([docker, "image", "inspect", image], capture=True, timeout=30)
+    checks["local_image"] = inspected.returncode == 0
+    if checks["local_image"]:
+        return None
+    diagnostics["image_inspect_stderr"] = _redact_secret_text(inspected.stderr.strip())
+    if inspected.returncode == 124:
+        return f"Docker did not answer the {label} image inspection within 30 seconds; check that the Docker daemon is running (kura doctor docker), then run this again."
+    return f"The {label} image is not pulled yet. Pull it with: docker pull {image}"
+
+
 def _musubi_probe_items() -> list[tuple[str, str]]:
     return [
         (adapter, script)
@@ -540,11 +553,8 @@ def cmd_doctor_musubi(args: argparse.Namespace) -> int:
         diagnosis = "Docker CLI was not found on PATH."
         _print_report({"checks": checks, "diagnostics": diagnostics, "diagnosis": diagnosis})
         return 1
-    image_check = subprocess.run([docker, "image", "inspect", image], text=True, capture_output=True, check=False, timeout=30)
-    checks["local_image"] = image_check.returncode == 0
-    if not checks["local_image"]:
-        diagnostics["image_inspect_stderr"] = _redact_secret_text(image_check.stderr.strip())
-        diagnosis = f"The Musubi Tuner image is not pulled yet. Pull it with: docker pull {image}"
+    diagnosis = _local_image_problem(docker, image, "Musubi Tuner", checks, diagnostics)
+    if diagnosis:
         _print_report({"checks": checks, "diagnostics": diagnostics, "diagnosis": diagnosis})
         return 1
 
@@ -614,16 +624,9 @@ def cmd_doctor_sd_scripts(args: argparse.Namespace) -> int:
     if not docker:
         _print_report({"checks": checks, "diagnostics": diagnostics, "diagnosis": "Docker CLI was not found on PATH."})
         return 1
-    try:
-        inspected = subprocess.run([docker, "image", "inspect", image], text=True, capture_output=True, check=False, timeout=30)
-    except subprocess.TimeoutExpired:
-        diagnostics["image_inspect_error"] = "timed out after 30s"
-        _print_report({"checks": checks, "diagnostics": diagnostics, "diagnosis": "Configured sd-scripts image inspection timed out."})
-        return 1
-    checks["local_image"] = inspected.returncode == 0
-    if not checks["local_image"]:
-        diagnostics["image_inspect_stderr"] = _redact_secret_text(inspected.stderr.strip())
-        _print_report({"checks": checks, "diagnostics": diagnostics, "diagnosis": f"The sd-scripts image is not pulled yet. Pull it with: docker pull {image}"})
+    diagnosis = _local_image_problem(docker, image, "sd-scripts", checks, diagnostics)
+    if diagnosis:
+        _print_report({"checks": checks, "diagnostics": diagnostics, "diagnosis": diagnosis})
         return 1
     command = [docker, "run", "--rm"]
     if not args.no_gpu:

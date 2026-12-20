@@ -13,7 +13,7 @@ from typing import Any
 from kura.executors import launch_runpod_session, runpod_gpu_availability
 from kura.yamlio import YAMLError
 from kura.executors.common import DEFAULT_MAX_LEASE_SEC, check_stop, kura_container_env, kura_env_exports
-from kura.executors.runpod import confirm_runpod_billing, format_cost_ceiling, pod_ports, runpod_cost_ceiling, stop_runpod, unresolved_create_intents, unstopped_recovered_pod
+from kura.executors.runpod import RUNPOD_LAUNCH_LOCK, confirm_runpod_billing, format_cost_ceiling, pod_ports, runpod_cost_ceiling, stop_runpod, unresolved_create_intents, unstopped_recovered_pod
 from kura.fsio import file_lock
 from kura.notifications import notify as _notify
 from kura.render import _safe_stage_name, digest, image_patch_names, launch_render, load_resolved_cases, render_timeout_sec
@@ -277,7 +277,7 @@ def launch_render_runpod(
             if prepared is not None:
                 prepared.update({"runpod_config": runpod_config, "remote_image": remote_image})
             return 0
-        with file_lock(run_dir / ".locks" / "runpod-launch.lock", blocking=False):
+        with file_lock(run_dir / ".locks" / RUNPOD_LAUNCH_LOCK, blocking=False):
             launch_runpod_session(
                 run_dir=run_dir,
                 image=remote_image,

@@ -29,6 +29,7 @@ from kura.executors.common import (
     host_time,
     kura_container_env,
     CREATE_INTENT_SUFFIX,
+    PER_LAUNCH_STATUS_FIELDS,
     point_status_at_launch,
     settle_finished_training,
     settle_status_from_realization,
@@ -582,8 +583,8 @@ def _write_container_create_intent(run_dir: Path, realization_id: str, name: str
 
     def mutate(latest: dict[str, Any]) -> None:
         latest.update({"state": "launching", "host": platform.node(), "started": None, "ended": None, "exit_code": None})
-        # A previous realization's container must never be mistaken for this one.
-        for key in ("container_id", "container_name", "last_observation"):
+        # A previous realization's container, stop, and progress must never be mistaken for this one's.
+        for key in PER_LAUNCH_STATUS_FIELDS:
             latest.pop(key, None)
 
     _mutate_run_status(run_dir, mutate)
