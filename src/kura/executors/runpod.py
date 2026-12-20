@@ -17,7 +17,7 @@ from urllib.request import urlopen
 
 from kura import __version__
 from kura.yamlio import YAMLError, load_yaml
-from kura.fsio import atomic_write_bytes
+from kura.fsio import atomic_write_bytes, read_json_object
 from kura.images import runpod_min_cuda_version
 from kura.install_source import kura_provenance
 from kura.dataset_handoff import inspect_dataset_sources, load_frozen_dataset_handoff, handoff_was_frozen
@@ -1819,11 +1819,9 @@ def _stop_cut_short(run_dir: Path, status: dict[str, Any]) -> bool:
     if not isinstance(reference, str):
         return False
     for path in (run_dir / "realizations").glob(f"{Path(reference).stem}.stop-*.json"):
-        try:
-            stop = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if isinstance(stop, dict) and stop.get("outcome") == "failed":
+        stop = read_json_object(path)
+        # A stop record that cannot be read may be the failed one: keep the Pod listed.
+        if stop is None or stop.get("outcome") == "failed":
             return True
     return False
 

@@ -25,7 +25,7 @@ from typing import Any, Callable
 
 from kura import __version__
 from kura.executors.common import StaleRunnerEpoch, _EARLIEST, record_time, status_runner_epoch, _is_secret, _run_operation_lock, _OperationBusy, run_finished, request_confirmed_at, early_step_pace, ATTENTION_EXIT_CODE, EXIT_CODE_FOR_STATE, QUIET_RUN_NOTICE_SEC, quiet_run_notice, run_quiet_since
-from kura.fsio import FileLockBusy, atomic_write_json, file_lock
+from kura.fsio import FileLockBusy, atomic_write_json, file_lock, read_json_object, read_json_record
 from kura.records import record
 
 RUNNER_DIR = Path(".kura") / "runner"
@@ -53,11 +53,7 @@ def _lock_path(workspace: Path) -> Path:
 
 
 def runner_info(workspace: Path) -> dict[str, Any] | None:
-    try:
-        value = json.loads((runner_dir(workspace) / "runner.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_json_object(runner_dir(workspace) / "runner.json")
 
 
 def runner_alive(workspace: Path) -> bool:
@@ -83,7 +79,7 @@ def highest_epoch(workspace: Path) -> int:
     """
     found = [current_epoch(workspace)]
     for run_dir in (workspace / "runs").glob("*") if (workspace / "runs").is_dir() else []:
-        found.append(status_runner_epoch(_status(run_dir)))
+        found.append(status_runner_epoch(read_json_object(run_dir / "status.json") or {}))
         for claim in requests_dir(run_dir).glob("*.claim.json") if requests_dir(run_dir).is_dir() else []:
             epoch = _read_json(claim).get("epoch")
             found.append(epoch if isinstance(epoch, int) else 0)
@@ -260,10 +256,8 @@ def _sibling(request: Path, suffix: str) -> Path:
 def request_outcome(request: Path) -> dict[str, Any] | None:
     """The record that settled a request without a realization, if any."""
     for suffix in (".launch-failed.json", ".not-launched.json"):
-        try:
-            return json.loads(_sibling(request, suffix).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
+        if (outcome := read_json_object(_sibling(request, suffix))) is not None:
+            return outcome
     return None
 
 
@@ -413,11 +407,9 @@ def follower_present(workspace: Path, run_dir: Path) -> bool:
 # Which runs the runner controls ------------------------------------------------------
 
 def _status(run_dir: Path) -> dict[str, Any]:
-    try:
-        value = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return value if isinstance(value, dict) else {}
+    """The run's status, empty before one is written; a status that cannot be read raises, so a
+    follower tries again later instead of deciding from an empty one."""
+    return read_json_record(run_dir / "status.json") or {}
 
 
 def controlling_request(run_dir: Path) -> Path | None:
@@ -433,9 +425,12 @@ def run_unfinished(run_dir: Path) -> bool:
     request = controlling_request(run_dir)
     if request is None:
         return False
-    status = _status(run_dir)
-    reference = status.get("last_realization")
-    realization = _realization(run_dir, reference)
+    try:
+        status = _status(run_dir)
+        realization = _realization(run_dir, status.get("last_realization"))
+    except (OSError, ValueError):
+        # A record that cannot be read now: keep a follower, which reads it again.
+        return True
     if realization is None or realization.get("controlled_by", {}).get("request") != request.name:
         # Claimed, but its launch is not recorded yet: the follower settles it.
         return True
@@ -468,11 +463,7 @@ def _pod_left_running(run_dir: Path, status: dict[str, Any]) -> bool:
 def _realization(run_dir: Path, reference: Any) -> dict[str, Any] | None:
     if not isinstance(reference, str):
         return None
-    try:
-        value = json.loads((run_dir / reference).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_json_record(run_dir / reference)
 
 
 def runner_controlled(run_dir: Path) -> bool:
@@ -655,11 +646,7 @@ def threading_main() -> bool:
 
 
 def _read_json(path: Path) -> dict[str, Any]:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return value if isinstance(value, dict) else {}
+    return read_json_object(path) or {}
 
 
 # Working ---------------------------------------------------------------------------
@@ -1370,7 +1357,8 @@ def follow(workspace: Path, run_dir: Path, request: Path, *, poll_sec: float = 2
         if wait is not None and wait != said_wait:
             print(f"waiting to launch: {wait}", file=out)
         said_wait = wait
-        status = _status(run_dir)
+        # Following only shows the run, so a record that cannot be read now is read again next poll.
+        status = read_json_object(run_dir / "status.json") or {}
         # Said once per quiet spell; progress resets it. A training run returns for attention instead, below.
         quiet = quiet_run_notice(run_quiet_since(run_dir, status, not_before=started_at if training else None))
         if quiet and not quiet_said and not training:
@@ -1396,7 +1384,8 @@ def follow(workspace: Path, run_dir: Path, request: Path, *, poll_sec: float = 2
                 f"{EARLY_STEPS.start}-{EARLY_STEPS.stop - 1}, for {SLOWDOWN_SEC // 60} minutes "
                 "(another process may be using the GPU, or its memory may be spilling)"
             ), out)
-        realization = _realization(run_dir, status.get("last_realization"))
+        reference = status.get("last_realization")
+        realization = read_json_object(run_dir / reference) if isinstance(reference, str) else None
         launched = realization is not None and realization.get("controlled_by", {}).get("request") == request.name
         if launched and run_finished(status) and not _held(run_dir):
             state = str(status.get("state"))
