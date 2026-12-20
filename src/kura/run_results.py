@@ -4,10 +4,10 @@ link from a training run to its renders a second time."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
+from kura.fsio import read_json_object
 from kura.yamlio import YAMLError, load_run_yaml
 
 # Under the workspace, one folder per training run for what an agent assembles from its renders
@@ -35,11 +35,7 @@ def _mapping(path: Path) -> dict[str, Any] | None:
 
 
 def _state(run_dir: Path) -> str:
-    try:
-        status = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return "unknown"
-    return str(status.get("state") or "unknown") if isinstance(status, dict) else "unknown"
+    return str((read_json_object(run_dir / "status.json") or {}).get("state") or "unknown")
 
 
 def render_runs_by_training_run(runs_root: Path) -> dict[str, list[dict[str, Any]]]:
@@ -108,8 +104,4 @@ def results_folder(run_dir: Path) -> Path:
     run = _mapping(run_dir / "run.yaml") or {}
     if run.get("type") == "train" and comparisons.is_dir():
         return comparisons
-    try:
-        status = json.loads((run_dir / "status.json").read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        status = {}
-    return outputs_folder(run_dir, status if isinstance(status, dict) else {})
+    return outputs_folder(run_dir, read_json_object(run_dir / "status.json") or {})

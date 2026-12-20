@@ -11,6 +11,7 @@ import yaml
 
 from kura.fsio import (
     FileLockBusy, append_line_durably, atomic_write_json, atomic_write_text, atomic_write_yaml, create_new_files, file_lock,
+    read_json_object,
 )
 
 
@@ -139,6 +140,38 @@ class FsioTests(unittest.TestCase):
                         pass
             with file_lock(path, blocking=False):
                 pass
+
+
+class ReadJsonObjectTests(unittest.TestCase):
+    def test_an_unreadable_record_reads_as_none_wherever_kura_reads_one(self) -> None:
+        # Every viewer of a run record asks the one owner, so a record that is missing, not UTF-8,
+        # not JSON, or not an object reads as absent. The runner's billing decisions are not viewers.
+        from kura import reclaim, run_results, status_projection
+        from kura.run_commands import experiment, render_completion
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, payload in {"absent": None, "binary": b"\xff\xfe{", "broken": b"{", "list": b"[1]"}.items():
+                with self.subTest(name):
+                    run_dir = root / name
+                    run_dir.mkdir()
+                    if payload is not None:
+                        (run_dir / "status.json").write_bytes(payload)
+                    status = run_dir / "status.json"
+                    self.assertIsNone(read_json_object(status))
+                    self.assertEqual(reclaim._read_json(status), {})
+                    self.assertIsNone(reclaim.read_run_status(run_dir))
+                    self.assertIsNone(status_projection._read(status))
+                    self.assertEqual(render_completion.recorded_state(run_dir), "unknown")
+                    self.assertEqual(run_results._state(run_dir), "unknown")
+                    self.assertEqual(run_results.results_folder(run_dir), run_results.outputs_folder(run_dir, {}))
+                    self.assertIsNone(experiment._load_json_mapping(status))
+
+    def test_an_object_reads_as_itself(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "status.json"
+            path.write_text('{"state": "running"}', encoding="utf-8")
+            self.assertEqual(read_json_object(path), {"state": "running"})
 
 
 if __name__ == "__main__":

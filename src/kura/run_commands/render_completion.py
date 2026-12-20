@@ -7,6 +7,7 @@ import textwrap
 from pathlib import Path
 from typing import Any
 
+from kura.fsio import read_json_object
 from kura.yamlio import YAMLError, load_yaml
 from kura.training_artifacts import checkpoint_step
 from kura.run_commands.experiment import _format_duration
@@ -23,11 +24,7 @@ def _mapping(path: Path) -> dict[str, Any]:
 
 
 def _json_mapping(path: Path) -> dict[str, Any]:
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return {}
-    return value if isinstance(value, dict) else {}
+    return read_json_object(path) or {}
 
 
 def recorded_state(run_dir: Path) -> str:
