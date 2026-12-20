@@ -174,7 +174,10 @@ def load_training_state(workspace: Path, artifact_id: str) -> dict[str, Any]:
     return _load_manifest_path(_artifact_dir(workspace, artifact_id) / "manifest.json")
 
 
-def verify_training_state(workspace: Path, manifest: dict[str, Any]) -> Path:
+def verify_training_state(workspace: Path, manifest: dict[str, Any], *, contents: bool = True) -> Path:
+    """Check a stored state against its manifest; `contents=False` skips only the file digests, for
+    a payload whose bytes were just compared with the manifest before a rename that cannot change them.
+    Selection and Resume always check contents."""
     artifact_id = manifest.get("id")
     if not isinstance(artifact_id, str):
         raise ValueError("training-state manifest has no artifact ID")
@@ -205,7 +208,7 @@ def verify_training_state(workspace: Path, manifest: dict[str, Any]) -> Path:
         size = path.stat().st_size
         if size != item.get("size"):
             raise ValueError(f"training-state size mismatch: {item['path']}")
-        if _sha256_file(path) != item.get("sha256"):
+        if contents and _sha256_file(path) != item.get("sha256"):
             raise ValueError(f"training-state digest mismatch: {item['path']}")
         expected_paths.add(relative.as_posix())
     actual_paths: set[str] = set()
@@ -431,7 +434,8 @@ def publish_training_state(
         if staging.exists():
             shutil.rmtree(staging)
     published = load_training_state(workspace, artifact_id)
-    verify_training_state(workspace, published)
+    # The copy's bytes were compared with the inventory above; os.replace moves them unchanged.
+    verify_training_state(workspace, published, contents=False)
     try:
         _apply_retention(workspace, source_run, keep_generations)
     except _ReferenceInspectionError:
@@ -452,15 +456,18 @@ def select_training_state(workspace: Path, source_run: str, artifact_id: str | N
     for path in _artifact_root(workspace).glob("*/manifest.json"):
         try:
             candidate = _load_manifest_path(path)
-            if candidate.get("source_run") != source_run:
-                continue
+        except ValueError:
+            continue
+        if candidate.get("source_run") == source_run:
+            candidates.append(candidate)
+    # The preferred state that verifies; states are large, so a newer one that verifies ends the search.
+    for candidate in sorted(candidates, key=lambda item: (_manifest_observed_step(item), *_identity_preference(item)), reverse=True):
+        try:
             verify_training_state(workspace, candidate)
         except ValueError:
             continue
-        candidates.append(candidate)
-    if not candidates:
-        raise ValueError(f"source run {source_run} has no recoverable training-state artifact")
-    return max(candidates, key=lambda item: (_manifest_observed_step(item), *_identity_preference(item)))
+        return candidate
+    raise ValueError(f"source run {source_run} has no recoverable training-state artifact")
 
 
 def _identity_preference(manifest: dict[str, Any]) -> tuple[bool, str]:
