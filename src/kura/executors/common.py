@@ -706,10 +706,6 @@ def _load_status(run_dir: Path) -> dict[str, Any]:
     return json.loads(_status_path(run_dir).read_text(encoding="utf-8"))
 
 
-def _write_status(run_dir: Path, status: dict[str, Any]) -> None:
-    _write_json(_status_path(run_dir), record("run_status", status))
-
-
 def _mutate_run_status(run_dir: Path, mutate: Callable[[dict[str, Any]], None], *, blocking: bool = True) -> dict[str, Any]:
     """Apply a status change to the latest snapshot under an advisory lock."""
 

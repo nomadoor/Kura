@@ -23,7 +23,6 @@ from kura.run_envelope import common_recipe, run_executor
 
 
 DRAFT_STATE = "draft"
-SPARK_BLOCKS = "▁▂▃▄▅▆▇█"
 TRAIN_STDOUT_PROGRESS_RE = re.compile(r"(?P<step>\d+)\s*/\s*(?P<total>\d+)")
 TRAIN_STDOUT_LOSS_RE = re.compile(r"(?:\bloss:\s*|\bavr_loss=)(?P<loss>[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)", re.IGNORECASE)
 HF_DOWNLOAD_RE = re.compile(r"\[kura\]\s+hf (?:download (?P<kind>start|progress|idle|shared activity|shared idle)|(?P<verify>verify cached))\s+(?P<label>\S+)(?P<rest>.*)", re.IGNORECASE)
@@ -152,22 +151,6 @@ def collect_run_summary(workspace: Path, run_id: str, *, loss_tail: int = 80, st
             last_updated=_latest_mtime(run_dir / "run.yaml", run_dir / "resolved" / "manifest.lock.yaml", run_dir / "status.json"),
             activity=str(exc),
         )
-
-
-def loss_sparkline(values: Iterable[float | int], *, width: int = 24) -> str:
-    """Return a compact unicode sparkline for a loss series."""
-
-    series = [float(value) for value in values if _is_finite_number(value)]
-    if not series:
-        return ""
-    if width > 0 and len(series) > width:
-        series = _sample_series(series, width)
-    low = min(series)
-    high = max(series)
-    if math.isclose(low, high):
-        return SPARK_BLOCKS[0] * len(series)
-    scale = len(SPARK_BLOCKS) - 1
-    return "".join(SPARK_BLOCKS[round((value - low) / (high - low) * scale)] for value in series)
 
 
 def _collect_run_ids(workspace: Path) -> list[str]:
@@ -860,18 +843,6 @@ def _format_seconds_per_iter(progress: RunProgress) -> str:
     if value >= 1:
         return f"{value:.2f}s/it"
     return f"{value:.3f}s/it"
-
-
-def _sample_series(series: list[float], width: int) -> list[float]:
-    if width <= 0 or len(series) <= width:
-        return series
-    if width == 1:
-        return [series[-1]]
-    sampled: list[float] = []
-    last = len(series) - 1
-    for index in range(width):
-        sampled.append(series[round(index * last / (width - 1))])
-    return sampled
 
 
 def _latest_mtime(*paths: Path) -> datetime | None:

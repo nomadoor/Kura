@@ -31,8 +31,9 @@ def inspect_dataset(value: str | Path, *, workspace: Path) -> dict[str, Any]:
 
     metadata = _load_dataset_yaml(dataset_path / "dataset.yaml")
     records = _load_items_jsonl(dataset_path / "items.jsonl")
-    images = [path for path in _iter_files(dataset_path) if path.suffix.lower() in KNOWN_IMAGE_SUFFIXES]
-    videos = [path for path in _iter_files(dataset_path) if path.suffix.lower() in KNOWN_VIDEO_SUFFIXES]
+    files = _iter_files(dataset_path)
+    images = [path for path in files if path.suffix.lower() in KNOWN_IMAGE_SUFFIXES]
+    videos = [path for path in files if path.suffix.lower() in KNOWN_VIDEO_SUFFIXES]
     trigger_word = dataset_trigger_word(dataset_path)
     from kura.dataset_observations import observe_dataset
 
@@ -269,7 +270,8 @@ def _resolution_summary(images: list[Path]) -> dict[str, Any]:
 
 def _image_size(path: Path) -> tuple[int, int] | None:
     try:
-        data = path.read_bytes()[:64 * 1024]
+        with path.open("rb") as handle:
+            data = handle.read(64 * 1024)
     except OSError:
         return None
     if data.startswith(b"\x89PNG\r\n\x1a\n") and len(data) >= 24:
@@ -313,6 +315,9 @@ def _webp_size(data: bytes) -> tuple[int, int] | None:
         width = int.from_bytes(data[26:28], "little") & 0x3FFF if len(data) >= 30 else 0
         height = int.from_bytes(data[28:30], "little") & 0x3FFF if len(data) >= 30 else 0
         return (width, height) if width and height else None
+    if len(data) >= 25 and data[12:16] == b"VP8L" and data[20] == 0x2F:
+        bits = int.from_bytes(data[21:25], "little")
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
     return None
 
 
