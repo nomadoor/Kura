@@ -1484,6 +1484,33 @@ class DoctorDockerTests(unittest.TestCase):
             self.assertIn("probe failed", payload["diagnosis"])
             self.assertEqual(list(payload)[:2], ["diagnosis", "checks"])
 
+    def test_doctor_image_commands_report_a_hung_docker_daemon(self) -> None:
+        for name, command, args in (
+            ("musubi-tuner", cmd_doctor_musubi, argparse.Namespace(skip_help=True, no_gpu=True, timeout=30.0, script_timeout=5.0, image=None)),
+            ("sd-scripts", cmd_doctor_sd_scripts, argparse.Namespace(no_gpu=True, timeout=30.0, image=None)),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "workspace.yaml").write_text(yaml.safe_dump({"docker": {}, "images": {name: f"kura/{name}:test"}}), encoding="utf-8")
+
+                def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+                    if argv[:3] == ["/usr/bin/docker", "image", "inspect"]:
+                        raise subprocess.TimeoutExpired(argv, kwargs.get("timeout"))
+                    raise AssertionError(argv)
+
+                previous = Path.cwd()
+                os.chdir(root)
+                try:
+                    with patch("kura.doctor.shutil.which", return_value="/usr/bin/docker"), patch("kura.doctor.subprocess.run", side_effect=fake_run), patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                        code = command(args)
+                finally:
+                    os.chdir(previous)
+                payload = json.loads(stdout.getvalue())
+                self.assertEqual(code, 1)
+                self.assertFalse(payload["checks"]["local_image"])
+                self.assertIn("did not answer", payload["diagnosis"])
+                self.assertNotIn("not pulled", payload["diagnosis"])
+
 
 class MonitorCommandTests(unittest.TestCase):
     def test_monitor_passes_limit_to_textual_app(self) -> None:
