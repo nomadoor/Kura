@@ -15,6 +15,7 @@ why, so it is not raised again.
 
 ## Open
 
+- 2026-12-20 | doctor | `_local_image_problem` reads exit 127 (`_docker_run` turns a missing docker executable into 127) as "image not pulled yet"; only reachable if docker disappears after the `which` check. Say docker was not found instead | CodeRabbit on the doctor image-inspection timeout change | P11
 - 2026-12-19 | state store | `training_state_at_step`, `realization_training_states` and the RunPod pull's check (`runpod_ssh.py`) still verify every state of a run in full, hashing gigabytes per state; verify only what the caller keeps, as `select_training_state` now does | context-free review of the digest change | -
 - 2026-12-19 | state publication | `publish_training_state_candidate` asks `training_state_at_step` outside the store lock, so two publishers of one run (a RunPod pull and a terminal collection) could both find no state at a step and both copy it | context-free review of the digest change | P2
 - 2026-12-16 | render failure | The ComfyUI failure texts from `_comfyui_prompt_failure` (node error, interrupted, no node named) say the cause but not what to do next; add that the ComfyUI log has the detail and that a fix needs a new render run | CodeRabbit review of the ComfyUI execution-error change | P11
