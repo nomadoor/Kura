@@ -179,11 +179,24 @@ def sha256_file(path: Path) -> str:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def read_json_object(path: Path) -> dict[str, Any] | None:
-    """A JSON record that is an object, or None when it is missing, unreadable, not UTF-8, not JSON, or
-    not an object. For readers that show or follow records; a reader that must refuse a bad record reads it itself."""
+def read_json_record(path: Path) -> dict[str, Any] | None:
+    """A JSON record that is an object, or None when the file does not exist. A file that exists but
+    cannot be read as a JSON object raises (OSError or ValueError): a decision about a Pod or a container
+    reads it again later instead of taking it for an empty record."""
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    value = json.loads(text)
+    if not isinstance(value, dict):
+        raise ValueError(f"{path} is not a JSON object")
+    return value
+
+
+def read_json_object(path: Path) -> dict[str, Any] | None:
+    """A JSON record that is an object, or None when it is missing or cannot be read. For readers that
+    show records; a decision that must not mistake a broken record for an empty one uses `read_json_record`."""
+    try:
+        return read_json_record(path)
     except (OSError, ValueError):
         return None
-    return value if isinstance(value, dict) else None

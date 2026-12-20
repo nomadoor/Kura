@@ -16,7 +16,7 @@ from typing import Any, Callable, Iterator
 
 from kura.secrets import is_secret_name, redact as _redact_secrets, redact_text as _redact_secret_text
 from kura.yamlio import YAMLError, load_yaml
-from kura.fsio import FileLockBusy, append_line_durably, atomic_write_json, file_lock
+from kura.fsio import FileLockBusy, append_line_durably, atomic_write_json, file_lock, read_json_object
 from kura.records import names_realization, realization_reference, record, without_record_fields
 from kura.run_envelope import final_step, resume_intent
 from kura.training_artifacts import is_training_state_output, logical_step, read_resume_lock, resume_steps
@@ -267,7 +267,8 @@ def unresolved_create_intents(run_dir: Path, executor: str | None = None) -> lis
         return []
     try:
         status = _load_status(run_dir)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
+        # Unreadable, the newest intent counts as unsettled and is looked for by name.
         status = {}
     newest = latest_launch_id(directory)
     intents = []
@@ -318,11 +319,8 @@ def settle_status_from_realization(run_dir: Path, realization_path: Path) -> dic
 
 def create_intent_executor(path: Path) -> str:
     """The executor a create intent belongs to; intents from before Docker had them are RunPod's."""
-    try:
-        intent = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return "runpod"
-    executor = intent.get("executor") if isinstance(intent, dict) else None
+    intent = read_json_object(path) or {}
+    executor = intent.get("executor")
     return executor if isinstance(executor, str) else "runpod"
 
 
@@ -408,19 +406,10 @@ def write_create_unconfirmed(run_dir: Path, realization_id: str, *, error: str) 
     return path
 
 
-def remote_job_record(run_dir: Path, realization_id: str) -> dict[str, Any] | None:
-    """The record of a remote job Kura started for this realization, if any."""
-    path = run_dir / "realizations" / f"{realization_id}.remote-job.json"
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
-
-
 def remote_job_started(run_dir: Path, realization_id: str) -> bool:
-    """Whether Kura started this realization's remote job, by record, or by phase for older runs."""
-    return remote_job_record(run_dir, realization_id) is not None or any(
+    """Whether Kura started this realization's remote job, by record (written atomically, so one that
+    exists says the job started even if it cannot be read), or by phase for older runs."""
+    return (run_dir / "realizations" / f"{realization_id}.remote-job.json").exists() or any(
         phase.get("phase") == "remote_job_started" for phase in launch_phases(run_dir, realization_id)
     )
 
@@ -798,11 +787,8 @@ def _runner_child_epoch() -> int | None:
 
 def _workspace_epoch(run_dir: Path) -> int:
     """The workspace's current runner epoch, or 0 when no runner ever started."""
-    try:
-        info = json.loads((run_dir.parent.parent / ".kura" / "runner" / "runner.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return 0
-    epoch = info.get("epoch") if isinstance(info, dict) else None
+    info = read_json_object(run_dir.parent.parent / ".kura" / "runner" / "runner.json") or {}
+    epoch = info.get("epoch")
     return epoch if isinstance(epoch, int) else 0
 
 

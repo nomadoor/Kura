@@ -1896,3 +1896,88 @@ class RunPodRenderLaunchTests(unittest.TestCase):
                 os.chdir(previous)
             self.assertEqual(code, 1)
             notify.assert_not_called()
+
+
+class UnreadableRecordTests(unittest.TestCase):
+    """A run record that exists but cannot be read is read again later; it never stands for an empty
+    one in a decision about a Pod that may bill, and it never stops the runner's loop."""
+
+    BROKEN = {"truncated": b'{"state": "runn', "not utf-8": b'\xff\xfe{"state": "running"}'}
+
+    def test_an_unreadable_status_is_read_again_not_taken_as_a_failed_launch(self) -> None:
+        for name, payload in self.BROKEN.items():
+            with self.subTest(name), _workspace() as (root, run_dir):
+                request = runner.write_launch_request(run_dir, executor="runpod")
+                self.assertTrue(runner.claim_request(request, 1))
+                _launched(run_dir, request, state="running", pod_id="pod-1")
+                (run_dir / "status.json").write_bytes(payload)
+                with self.assertRaises(ValueError):
+                    runner._settle_runpod_attempt(run_dir, request, {}, 1)
+                self.assertIsNone(runner.request_outcome(request))
+                # The serve loop keeps following the run, so a follower reads it again.
+                self.assertTrue(runner.run_unfinished(run_dir))
+                self.assertGreaterEqual(runner.highest_epoch(root), 0)
+
+    def test_following_reads_an_unreadable_status_again_on_the_next_poll(self) -> None:
+        for name, payload in self.BROKEN.items():
+            with self.subTest(name), _workspace() as (root, run_dir):
+                request = runner.write_launch_request(run_dir, executor="runpod")
+                self.assertTrue(runner.claim_request(request, 1))
+                _launched(run_dir, request, state="running")
+                (run_dir / "status.json").write_bytes(payload)
+
+                def sleep(_: float) -> None:
+                    _launched(run_dir, request, state="completed")
+
+                with patch("kura.runner.runner_alive", return_value=True):
+                    code = runner.follow(root, run_dir, request, sleep=sleep, out=io.StringIO(), ensure=lambda *a, **k: True)
+                self.assertEqual(code, 0)
+
+    def test_the_serve_loop_reads_unreadable_requests_and_outcomes_as_absent(self) -> None:
+        for name, payload in self.BROKEN.items():
+            with self.subTest(name), _workspace() as (root, run_dir):
+                request = runner.write_launch_request(run_dir, executor="runpod")
+                self.assertTrue(runner.claim_request(request, 1))
+                request.with_name(request.name.replace(".launch.json", ".claim.json")).write_bytes(payload)
+                request.with_name(request.name.replace(".launch.json", ".launch-failed.json")).write_bytes(payload)
+                self.assertIsNone(runner.request_outcome(request))
+                self.assertEqual(runner._read_json(request.with_name(request.name.replace(".launch.json", ".claim.json"))), {})
+                self.assertGreaterEqual(runner.highest_epoch(root), 0)
+
+    def test_an_unreadable_realization_does_not_stop_the_runner_loop(self) -> None:
+        for name, payload in self.BROKEN.items():
+            with self.subTest(name), _workspace() as (root, run_dir):
+                request = runner.write_launch_request(run_dir, executor="runpod")
+                self.assertTrue(runner.claim_request(request, 1))
+                _launched(run_dir, request, state="running", pod_id="pod-1")
+                (run_dir / "realizations" / "r1.json").write_bytes(payload)
+                self.assertTrue(runner.run_unfinished(run_dir))
+                with self.assertRaises(ValueError):
+                    runner._launched_realization(run_dir, request, json.loads((run_dir / "status.json").read_text(encoding="utf-8")))
+
+    def test_an_unreadable_stop_record_keeps_the_pod_listed(self) -> None:
+        from kura.executors.runpod import pods_left
+
+        for name, payload in self.BROKEN.items():
+            with self.subTest(name), _workspace() as (root, run_dir):
+                status = {"last_realization": "realizations/r1.json", "pod_id": "pod-1", "pod_missing_at": "2026-12-20T00:00:00+00:00"}
+                (run_dir / "realizations" / "r1.stop-1.json").write_bytes(payload)
+                self.assertEqual(pods_left(run_dir, status), ["pod-1"])
+
+    def test_an_unreadable_remote_job_record_still_says_the_job_started(self) -> None:
+        from kura.executors.common import remote_job_started
+
+        for name, payload in self.BROKEN.items():
+            with self.subTest(name), _workspace() as (root, run_dir):
+                (run_dir / "realizations" / "r1.remote-job.json").write_bytes(payload)
+                self.assertTrue(remote_job_started(run_dir, "r1"))
+
+    def test_an_unreadable_runner_record_reads_as_no_runner(self) -> None:
+        from kura.executors.common import _workspace_epoch
+
+        for name, payload in self.BROKEN.items():
+            with self.subTest(name), _workspace() as (root, run_dir):
+                (root / ".kura" / "runner").mkdir(parents=True)
+                (root / ".kura" / "runner" / "runner.json").write_bytes(payload)
+                self.assertIsNone(runner.runner_info(root))
+                self.assertEqual(_workspace_epoch(run_dir), 0)
