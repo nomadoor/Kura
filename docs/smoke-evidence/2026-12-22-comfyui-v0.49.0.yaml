@@ -81,8 +81,28 @@ local_probe:
       outcome: completed, 1 image collected
       prompt_executed_seconds: 45.6
       comparison: the same case rendered earlier the same day on the user's own newer ComfyUI checkout; mean absolute difference 0.024 of 255, 0.006% of pixels differ by more than 32
+runpod_render:
+  observed_at: '2026-12-23'
+  harness: kura render compile, launch --dry-run, launch (job runner), SECURE Pods, separate smoke workspace
+  anima_base:
+    run_id: 20261223-0013_anima-runpod-v0490-b_1dc6
+    gpu: NVIDIA A40 (SECURE, $0.59/hr)
+    outcome: completed, 1 image collected
+    prompt_executed_seconds: 19.8
+    launch_to_collected_seconds: about 245
+    comparison: the same frozen workflow, case, and model files as the local render gave a different composition (mean absolute difference 60 of 255); er_sde adds noise at every step, which may amplify differences between GPUs, but this was not tested
+  ideogram46_edit_with_kura_lora:
+    run_id: 20261223-0013_ideogram46-runpod-v0490-b_eeb2
+    gpu: NVIDIA RTX A5000 24 GB (SECURE, $0.27/hr)
+    outcome: completed, 1 image collected; Kura uploaded the LoRA and the input picture
+    prompt_executed_seconds: 21.6
+    launch_to_collected_seconds: about 340
+    comparison: against the local render, mean absolute difference 0.024 of 255, 0.007% of pixels differ by more than 32
+  earlier_attempt: run 20261223-0013_anima-runpod-v0490_c577 found no GPU in stock; no Pod was created
+  pods: both stopped by Kura after collection; kura doctor runpod lists no Pods
+  cost: about $0.07 GPU for both, from the hourly prices and run times
 limits:
-  - No RunPod render on the new image yet.
+  - The two Anima base pictures (local RTX 4090, RunPod A40) are both intact but differ in composition; the cause was not found.
   - The other shipped samples and an Anima LLLite render are not observed on the new image.
   - Anima pixels were not compared with the old image.
   - A failed or interrupted prompt was checked in source only.

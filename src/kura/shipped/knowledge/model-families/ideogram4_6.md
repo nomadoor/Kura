@@ -88,9 +88,9 @@
   LoRA is tried with the user's own workflow, in their ComfyUI or on the
   ComfyUI v0.49.0 image Kura pins for RunPod.
   source: ComfyUI v0.48.0 release; Comfy-Org workflow template image_ideogram_4_6_image_edit
-- Recorded: that image, started on local Docker, rendered one image edit with a
-  Kura-trained AI-Toolkit LoRA (int8 ConvRot files, 1056×768, 12 steps) on a
-  24 GB RTX 4090. It has not rendered Ideogram 4.6 on RunPod.
+- Recorded: that image rendered one image edit with a Kura-trained AI-Toolkit
+  LoRA (int8 ConvRot files, 1056×768, 12 steps) on local Docker (24 GB
+  RTX 4090) and on RunPod (24 GB RTX A5000), with nearly identical pictures.
   source: smoke evidence 2026-12-22-comfyui-v0.49.0
 
 ## character
