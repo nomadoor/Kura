@@ -116,6 +116,10 @@ Three ways, by what the user wants:
   that applies, and add it to the plan.
 - Show the plan by the `writing` skill. A value that does not match what the user said, or that
   changed though they did not ask for it, comes first, as "Is this value right?".
+- **When the run goes on while the user is away** (overnight), also ask before the yes: if it
+  suddenly slows down, keep going or stop? Write the answer in the run's `notes.md`. Offer to
+  save a training state (`recovery.training_state.enabled: true`; the plan shows its disk use),
+  so that a stopped run can continue from its last save.
 - **On a yes**, go to step 6.
 - **When the user asks for changes**, a compiled run cannot change, so make it again:
   1. `kura run new --from <run-id> --slug <words>` copies the settings
@@ -133,9 +137,15 @@ Three ways, by what the user wants:
   `KURA_NTFY_TOPIC`). It uses the notification settings of the environment it was started in:
   while a runner is going, a `KURA_NOTIFY` or `KURA_NTFY_TOPIC` changed since then (by the
   user with `kura secrets set`, or in a shell) does not reach the notice.
+- Kura's runner also sends a notice when the steps suddenly take 5 times as long, and when
+  they are back to normal.
 - **Exit code 3**: the run is still going and needs a look. Show the user the line Kura printed
-  and the end of `kura run logs <run-id>`, and ask whether to stop it (`kura run stop`) or keep
-  following.
+  and the end of `kura run logs <run-id>`.
+  - Slow: do what the user chose before the run (its `notes.md`); without a choice, ask whether
+    to stop it (`kura run stop`). It may recover by itself, so never stop it unasked.
+  - Unless it is stopped, follow it again with `kura run execute <run-id>`: it returns when the
+    pace is back to normal or the run ends. This only watches and uses no GPU, so do not put it
+    in a GPU queue, where it would wait behind the run itself.
 
 ### 7. Check the result
 - Read `kura run status <run-id>`. What each state means and what comes next is in

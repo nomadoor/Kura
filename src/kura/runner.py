@@ -24,8 +24,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from kura import __version__
-from kura.executors.common import StaleRunnerEpoch, _EARLIEST, record_time, status_runner_epoch, _is_secret, _run_operation_lock, _OperationBusy, run_finished, request_confirmed_at, early_step_pace, ATTENTION_EXIT_CODE, EXIT_CODE_FOR_STATE, QUIET_RUN_NOTICE_SEC, quiet_run_notice, run_quiet_since
+from kura.executors.common import StaleRunnerEpoch, _EARLIEST, record_time, status_runner_epoch, _is_secret, _run_operation_lock, _OperationBusy, run_finished, request_confirmed_at, ATTENTION_EXIT_CODE, EXIT_CODE_FOR_STATE, QUIET_RUN_NOTICE_SEC, quiet_run_notice, run_quiet_since
 from kura.fsio import FileLockBusy, atomic_write_json, file_lock, read_json_object, read_json_record
+from kura.pace import notify_pace, pace_turns, record_told, turns_told
 from kura.records import record
 
 RUNNER_DIR = Path(".kura") / "runner"
@@ -745,6 +746,8 @@ def _work_docker(workspace: Path, run_dir: Path, request: Path, *, sleep: Callab
         state = (status if status is not None else _status(run_dir)).get("state")
         if state == "running" and clock() >= next_disk_check:
             next_disk_check = clock() + DISK_WATCH_SEC
+            if status is not None:
+                notify_pace(run_dir, status, _notify_channels(_read_json(request)))
             if _disk_watch(workspace, run_dir, request, unmeasured_said, docker_data, docker_answered=status is not None):
                 continue  # the stop it asked for is carried out at once
         sleep(poll_sec if status is not None else min(poll_sec * 2 ** min(failures, 6), DISK_WATCH_SEC))
@@ -1281,33 +1284,13 @@ EXIT_FOR_STATE = EXIT_CODE_FOR_STATE
 PROGRESS_EVERY_SEC = 30
 # How much of the log a run that did not complete shows when following ends.
 FAILED_LOG_LINES = 40
-# Following a training run returns for attention when its steps take this many times the median
-# pace of its early steps for this long. Step 1 (loading, compiling) is left out of that pace.
-SLOWDOWN_FACTOR = 5
-SLOWDOWN_SEC = 5 * 60
-EARLY_STEPS = range(2, 12)
 # The executors of training runs; a render is followed without the attention checks.
 TRAINING_EXECUTORS = ("docker", "runpod")
 
 
-def _slowdown(run_dir: Path, status: dict[str, Any], early: dict[str, float]) -> tuple[float, float] | None:
-    """(this step's seconds, the early median) when a running run's steps take SLOWDOWN_FACTOR
-    times the pace its trainer printed for EARLY_STEPS (read once from its log into `early`)."""
-    step, pace = status.get("last_step"), status.get("seconds_per_iter")
-    if status.get("state") != "running" or not isinstance(step, int) or step < EARLY_STEPS.stop \
-            or not isinstance(pace, (int, float)) or pace <= 0:
-        return None
-    if "base" not in early:
-        base = early_step_pace(run_dir, EARLY_STEPS)
-        if base is None:
-            return None
-        early["base"] = base
-    return (float(pace), early["base"]) if pace >= SLOWDOWN_FACTOR * early["base"] else None
-
-
-def _return_for_attention(run_dir: Path, reason: str, out: Any) -> int:
+def _return_for_attention(run_dir: Path, reason: str, out: Any, *, lead: str = "needs attention") -> int:
     print(
-        f"needs attention: {reason}. The run keeps going; following stops here so you can decide: "
+        f"{lead}: {reason}. The run keeps going; following stops here so you can decide: "
         f"`kura run stop {run_dir.name}` stops it, `kura run execute {run_dir.name}` follows it again.",
         file=out,
     )
@@ -1325,16 +1308,16 @@ def follow(workspace: Path, run_dir: Path, request: Path, *, poll_sec: float = 2
     the end of the log when the run did not complete.
 
     A training run that goes quiet for the quiet-run time of what this follower
-    watched (from `started_at`, now by default), or whose steps take
-    SLOWDOWN_FACTOR times its early pace for SLOWDOWN_SEC, ends following with
-    ATTENTION_EXIT_CODE and leaves the run as it is: an agent host that wakes
-    only when a command returns then gets to decide.
+    watched (from `started_at`, now by default), or whose steps became slow or
+    normal again (`kura.pace`), ends following with ATTENTION_EXIT_CODE and
+    leaves the run as it is: an agent host that wakes only when a command
+    returns then gets to decide. Following again goes on until the next change.
     """
     out = out or sys.stderr
     started_at = started_at or datetime.now().astimezone()
     training = _request_executor(request) in TRAINING_EXECUTORS
-    early: dict[str, float] = {}
-    slow_since: float | None = None
+    pace_of: Any = None  # the launch `told` counts for
+    told = 0
     restarts = 0
     said_wait: str | None = None
     quiet_said = False
@@ -1372,18 +1355,17 @@ def follow(workspace: Path, run_dir: Path, request: Path, *, poll_sec: float = 2
                 print(line, file=out)
                 said_line = line
             said_state, said_at = status.get("state"), clock()
+            if training and status.get("state") == "running":
+                if status.get("last_realization") != pace_of:
+                    # Read once per launch: another follower told first does not keep this one from telling.
+                    pace_of, told = status.get("last_realization"), turns_told(run_dir, status, "follower")
+                turns = pace_turns(run_dir, status)
+                if len(turns) > told:
+                    record_told(run_dir, status, "follower", len(turns))
+                    return _return_for_attention(run_dir, turns[-1].text(), out, lead="needs attention" if turns[-1].slow else "recovered")
         if training and quiet:
             print(quiet, file=out)
             return _return_for_attention(run_dir, f"no new output for {QUIET_RUN_NOTICE_SEC // 60} minutes or more", out)
-        slow = _slowdown(run_dir, status, early) if training else None
-        slow_since = (slow_since if slow_since is not None else clock()) if slow else None
-        if slow and clock() - slow_since >= SLOWDOWN_SEC:
-            pace, base = slow
-            return _return_for_attention(run_dir, (
-                f"steps take {pace:.2f} s per step, {pace / base:.1f} times the {base:.2f} s of steps "
-                f"{EARLY_STEPS.start}-{EARLY_STEPS.stop - 1}, for {SLOWDOWN_SEC // 60} minutes "
-                "(another process may be using the GPU, or its memory may be spilling)"
-            ), out)
         reference = status.get("last_realization")
         realization = read_json_object(run_dir / reference) if isinstance(reference, str) else None
         launched = realization is not None and realization.get("controlled_by", {}).get("request") == request.name

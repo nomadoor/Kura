@@ -8,7 +8,6 @@ import json
 import os
 import re
 import shlex
-import statistics
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -841,31 +840,6 @@ def _stdout_progress(run_dir: Path, log: Path | None = None) -> tuple[int | None
     for step, total, pace in _progress_records(text):
         seconds_per_iter = pace if pace is not None else seconds_per_iter
     return step, total, seconds_per_iter
-
-
-def early_step_pace(run_dir: Path, steps: range) -> float | None:
-    """The median seconds per step a training run's trainer printed for `steps`, read from the
-    start of its log; None until it has printed them all. Reads only as far as those steps."""
-    paces: dict[int, float] = {}
-    tail = ""
-    try:
-        with (run_dir / "logs" / "stdout.log").open("r", encoding="utf-8", errors="replace", newline="") as handle:
-            while chunk := handle.read(1024 * 1024):
-                # Progress bars end records with \r as often as \n; a record may span two chunks.
-                buffer = tail + chunk
-                cut = max(buffer.rfind("\n"), buffer.rfind("\r"))
-                text, tail = (buffer[:cut], buffer[cut + 1:]) if cut >= 0 else ("", buffer)
-                for step, _, pace in _progress_records(text):
-                    if step in steps and pace is not None:
-                        paces[step] = pace
-                    elif step >= steps.stop and len(paces) == len(steps):
-                        return statistics.median(paces.values())
-    except OSError:
-        return None
-    for step, _, pace in _progress_records(tail):
-        if step in steps and pace is not None:
-            paces[step] = pace
-    return statistics.median(paces.values()) if len(paces) == len(steps) else None
 
 
 PROGRESS_FIELDS = ("last_step", "total_steps", "seconds_per_iter", "current_run_step", "current_run_total_steps")

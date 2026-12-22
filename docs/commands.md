@@ -266,9 +266,13 @@ completing starts again, as a new run from its settings:
 
 While it follows a training run, `kura run execute` returns with exit code 3
 when the run needs a look: no new output for 15 minutes of what it watched, or
-steps taking 5 times the median of steps 2-11 for 5 minutes. The run keeps
+steps taking 5 times the run's best pace for 5 minutes. The run keeps
 going; the command prints why, and the choice is `kura run stop <run-id>` or
-`kura run execute <run-id>` to follow it again. Otherwise its exit code is the
+`kura run execute <run-id>` to follow it again, which then returns with 3 once
+more if the steps get back to normal. The runner also sends the user a notice
+when a run slows down and when it recovers, on the channels of the finish
+notice, whether or not anyone follows it. Kura never stops a run for being
+slow. Otherwise its exit code is the
 run's end: 0 completed, 1 failed, 130 interrupted, 2 any other end.
 
 - `--max-lease 12h` deletes the Pod from inside after that long, whatever the
