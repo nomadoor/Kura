@@ -285,24 +285,23 @@ class SdScriptsBackendTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, rf"{key}.*text-encoder cache"):
                     validate_sd_scripts_dataset_config(run)
 
-    def test_static_caption_controls_rejected_when_text_encoder_cache_skips_them(self) -> None:
-        # The pinned trainer encodes each caption file as written, so these never reach training.
+    def test_text_encoder_cache_accepts_static_caption_controls_and_rejects_wildcards(self) -> None:
+        # The pinned trainer applies these to the caption it caches, but caches one encoding per image.
         for cache_key in ("cache_text_encoder_outputs", "cache_text_encoder_outputs_to_disk"):
-            for key, value in (
-                ("caption_prefix", "photo of kura, "),
-                ("caption_suffix", ", best quality"),
-                ("secondary_separator", ";;;"),
-                ("enable_wildcard", True),
-            ):
-                with self.subTest(cache_key=cache_key, key=key):
-                    run = base_run("sd15", "lora")
-                    native = run["backend"]["config"]
-                    native[cache_key] = True
-                    native["dataset_config"]["datasets"][0]["subsets"][0][key] = value
-                    with self.assertRaisesRegex(
-                        ValueError, rf"subsets\[0\]\.{key} cannot be combined with text-encoder cache.*turn off"
-                    ):
-                        validate_sd_scripts_dataset_config(run)
+            with self.subTest(cache_key=cache_key):
+                run = base_run("sd15", "lora")
+                native = run["backend"]["config"]
+                native[cache_key] = True
+                subset = native["dataset_config"]["datasets"][0]["subsets"][0]
+                subset.update(
+                    {"caption_prefix": "photo of kura, ", "caption_suffix": ", best quality", "secondary_separator": ";;;"}
+                )
+                validate_sd_scripts_dataset_config(run)
+                subset["enable_wildcard"] = True
+                with self.assertRaisesRegex(
+                    ValueError, r"subsets\[0\]\.enable_wildcard cannot be combined with text-encoder cache.*turn off"
+                ):
+                    validate_sd_scripts_dataset_config(run)
 
     def test_static_caption_controls_accepted_without_text_encoder_cache(self) -> None:
         run = base_run("sd15", "lora")
