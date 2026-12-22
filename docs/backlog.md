@@ -15,6 +15,8 @@ why, so it is not raised again.
 
 ## Open
 
+- 2026-12-23 | plan sizes | A dataset whose items are all videos shows no `trained_sizes` line, in text or JSON, so the plan does not say that its items were not counted (`backends/ai_toolkit.py`, `run_commands/plan.py`) | review of pull request #419 | -
+- 2026-12-23 | plan sizes | When the sizes cannot be predicted, the text plan gives the reason but not how many images it could not read; the JSON has the number (`run_commands/plan.py`) | review of pull request #419 | -
 - 2026-12-20 | RunPod duplicates | `_duplicate_pod_ids` (`executors/runpod.py`) returns no duplicates when a realization cannot be read, so `pods_left` and `pod_may_still_bill` can miss a billing duplicate Pod and `kura run prune` may delete its only record; count an unreadable realization as a Pod that may bill | context-free review of the runner unreadable-records change | P6
 - 2026-12-20 | RunPod stop | The stop's by-name sweep (`executors/runpod.py`) skips a create intent it cannot read, so it can miss that create's Pod and still record `stopped`; let the unreadable intent fail the stop so it is retried | context-free review of the runner unreadable-records change | P6
 - 2026-12-20 | record readers | Executor readers in `executors/docker.py` and `executors/runpod.py` catch `JSONDecodeError` but not `UnicodeDecodeError`, and `runpod._read_json_object` is a second strict reader beside `fsio.read_json_record`; move them to the two fsio readers in one batch | context-free review of the runner unreadable-records change | P9
