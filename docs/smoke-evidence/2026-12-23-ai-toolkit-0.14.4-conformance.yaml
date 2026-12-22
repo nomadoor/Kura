@@ -1,0 +1,29 @@
+schema_version: 1
+kind: conformance
+observed_at: '2026-12-23'
+executor: docker
+command: uv run python scripts/real_smoke.py conformance --workspace <workspace> --backend ai-toolkit --yes
+hardware:
+  gpu: NVIDIA GeForce RTX 4090
+  vram_mb: 24564
+campaign: >-
+  The conformance scenario of docs/adr/promises-and-verification.md, section 2, on AI-Toolkit
+  0.14.4 (e49a068ba7a6faa1a427bf25d95088add2d3cbd3) with Kura's MiniMax-H3 finite-gradient patch
+  and patches 0001 to 0004. The upstream delta is in 2026-12-23-ai-toolkit-0.14.4.md.
+backends:
+  ai-toolkit:
+    model: hf-internal-testing/tiny-stable-diffusion-pipe (sd1)
+    runtime_image: nomadoor/kura-ai-toolkit:0.14.4-20261223
+    runtime_image_digest: sha256:d8f7bdda959b1b722f608582c0ef15b1598054accb05eb1baea92a1439ca5da3
+    adapter_source: c61f8461739fb2d554d03dfc8c5b3cf16b1084974de26b3b74a7f88dcfcf5dc6
+    runs: [20261223-0615_conf-ai-one-control_66a5, 20261223-0616_conf-ai-one-control-2_16c3, 20261223-0616_conf-ai-one-split_90f8, 20261223-0617_conf-ai-one-resume_3611, 20261223-0617_conf-ai-multi-fresh_f377, 20261223-0618_conf-ai-multi-split_5c35, 20261223-0618_conf-ai-multi-resume_1257, 20261223-0618_conf-ai-multi-accum-2_cbf5, 20261223-0619_conf-ai-one-many-saves_c273]
+results:
+  P1: pass
+  P2: pass
+  P3: pass; the two controls differ, so exact learned-state equality is not checkable
+  P4: pass
+  P6: not checked (local Docker; the harness checks it on RunPod only)
+  P7: pass, including a 12-step run that keeps all six step saves
+  P8: pass
+limits:
+  - No RunPod run on this image.

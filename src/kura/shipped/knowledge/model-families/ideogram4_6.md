@@ -11,6 +11,9 @@
   the quality of a trained LoRA; the lines below without a record are read
   from the pinned trainer's source and the model's repositories.
   source: evidence ai-toolkit-ideogram46-local-2026-12-11-0307, ai-toolkit-ideogram46-2026-12-11-0308, ai-toolkit-ideogram46-edit-2026-12-11-0308
+- Recorded: on the AI-Toolkit 0.14.4 image, text to image completed one
+  optimizer step on local Docker (24 GB RTX 4090) with the same loss.
+  source: evidence ai-toolkit-ideogram46-local-2026-12-23-0053
 - Backend and model: AI-Toolkit `model_arch: ideogram4.6` with
   `model.base: ideogram-ai/Ideogram-4.6-dev`. It is one model for both
   modes: a dataset of image and caption trains text to image, and a dataset

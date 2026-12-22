@@ -1,0 +1,26 @@
+schema_version: 1
+kind: real-smoke
+observed_at: '2026-12-23'
+command: uv run python scripts/real_smoke.py prepare ai-toolkit-ideogram46-local; then kura run execute <run> --yes
+runtime:
+  image: nomadoor/kura-ai-toolkit@sha256:d8f7bdda959b1b722f608582c0ef15b1598054accb05eb1baea92a1439ca5da3
+  embedded_commit: e49a068ba7a6faa1a427bf25d95088add2d3cbd3
+  adapter_source: c61f8461739fb2d554d03dfc8c5b3cf16b1084974de26b3b74a7f88dcfcf5dc6
+model:
+  model_arch: ideogram4.6
+  base: ideogram-ai/Ideogram-4.6-dev, already in the Hugging Face cache; the log shows its own transformer shards loading
+runs:
+  - run_id: 20261223-0053_ai-toolkit-ideogram46-local_2c92
+    executor: docker
+    gpu: NVIDIA GeForce RTX 4090 (24564 MiB)
+    mode: text-to-image (real-smoke-image, 1 item, 256x256)
+    optimizer_steps: 1
+    loss: 0.05531 (the same as on 0.14.1)
+    output_bytes: 6665592
+    output_sha256: 326f67210d6ffac464671accf67c6d27729cd3a578499c1153047183daf06a04
+    lora_b_tensors: 204 (float16), all finite, all nonzero
+    wall_time: 3m 03s
+checks: [completed, one_step, entrypoint, output, finite_loss, published, input_postflight_matched]
+scope: >-
+  One optimizer step. Not observed: editing with references, RunPod, larger resolutions, peak
+  memory, and patch 0004 with a cache that holds the ComfyUI files as well as the named repository.
