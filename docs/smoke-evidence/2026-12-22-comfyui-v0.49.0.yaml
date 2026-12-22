@@ -1,0 +1,108 @@
+schema_version: 1
+component: managed-comfyui
+observed_at: 2026-12-22
+purpose: runtime update adoption (ComfyUI ref bump for RunPod renders); no image-quality claim
+upstream:
+  repository: Comfy-Org/ComfyUI
+  old:
+    commit: 8713616fcc321624e306bbd36be5906203dcb0dc
+    version: 0.41.3
+  new:
+    commit: 81ede5430d11d1b4020e8bf0d84fbf990896696e
+    version: 0.49.0 (tag on master)
+  delta: 412 commits, 361 files. The old pin is on the release/v0.41 branch, not an ancestor; its 7 own commits are one partner API node (Krea 3), template bumps, and version strings
+images:
+  old: nomadoor/kura-comfyui@sha256:ba833cb949303d5cde6b422e73ec9bcdaca6168d41de7b1c187749e7fe22b0c4
+  new: nomadoor/kura-comfyui@sha256:865a6b5b6103f6d55b5d1522e1f91b6bd4da6d874153ee638c1644d8f8fefc7c
+  new_tag: nomadoor/kura-comfyui:v0.49.0-20261222
+  base: pytorch/pytorch:2.11.0-cuda13.0-cudnn9-runtime (unchanged)
+  cuda: '13.0'
+# What Kura uses from ComfyUI and how the delta lands on it (source audit of the exact commits).
+impact:
+  - delta: HTTP API Kura calls (system_stats, object_info, prompt, history, view, queue, interrupt)
+    kura_status: compatible; history entries keep outputs and status, and execution_error and execution_interrupted messages keep their names; interrupt still accepts prompt_id
+    action: none
+    evidence: source; local renders below for the success path only
+  - delta: prompt worker rewritten as async, with --max-concurrent-workflows (default 1)
+    kura_status: Kura passes only --listen and --port, so prompts still run one at a time
+    action: none
+    evidence: source, local renders below
+  - delta: CLI flags (--directml removed; --force-output-rerun, --max-concurrent-workflows, --enable-agent, --disable-product-tips added; the agent is off by default)
+    kura_status: unused by Kura
+    action: none
+    evidence: source, local start below
+  - delta: requirements (frontend 1.61.21, comfy-aimdo 0.6.2, comfy-kitchen 0.2.44, av 17.1 or newer, Pillow 10.1 or newer); torch still unpinned
+    kura_status: absorbed by the rebuild; the image keeps the base torch 2.11.0+cu130
+    action: rebuild
+    evidence: image build, pip list in the image
+  - delta: Ideogram 4.6 (v0.48.0), with the Ideogram4Scheduler alpha input and the ResizeImageMaskNode "stretch to multiple" option its edit workflow uses
+    kura_status: generic (user workflows); the old pin could not render it; no shipped sample
+    action: none in this change
+    evidence: local render below
+  - delta: other new families (MOSS-Image, MiniMax H3 Image, Fibo 2, PAN 2, RelayVSR, Direct3D v3, ACE Music Flash)
+    kura_status: generic (user workflows); not rendered on this image
+    action: none in this change
+    evidence: source
+  - delta: shipped workflow samples
+    kura_status: all 35 class_types are registered, with every required input set; only Anima base rendered end to end
+    action: none
+    evidence: object_info probe, local render below
+  - delta: changed sample nodes (CLIPLoader types added, Ideogram4Scheduler optional alpha defaulting to the old 0.5, ResizeImageMaskNode option added, ResolutionSelector step 0.1 to 0.01)
+    kura_status: the samples keep their behavior
+    action: none
+    evidence: source
+  - delta: LoRA loading (key maps for MOSS-Image and fused MiniMax H3 heads added; bias patches on sliced weights; a "set" patch may change a weight's shape)
+    kura_status: existing key maps unchanged
+    action: none
+    evidence: source, local LoRA render below
+  - delta: 8 partner API nodes removed (Luma, Runway Gen3a and first-last-frame)
+    kura_status: unused by Kura and its samples
+    action: none
+    evidence: static registration diff
+local_probe:
+  image: the published digest (built as kura-comfyui:dev)
+  gpu: NVIDIA GeForce RTX 4090 24 GB
+  container: labeled io.kura.purpose=smoke, port 127.0.0.1:18188, model folders mounted read-only; removed after the probe
+  exact_commit: passed
+  runtime: torch 2.11.0+cu130, comfyui_version 0.49.0, DynamicVRAM enabled
+  object_info_nodes: 1138
+  sample_class_types: every class_type in the API samples is registered, plus LoraLoader, LoraLoaderModelOnly, ModelPatchLoader, AnimaLLLiteApply, LoadImage
+  renders:
+    harness: kura render compile, launch --dry-run, launch (local executor), separate smoke workspace
+    anima_base:
+      run_id: 20261222-2346_anima-base-v0490_abe5
+      workflow: workflows/samples/anima/anima-base-v1.0_api.json, seed 1234, 1152x896, 30 steps
+      outcome: completed, 1 image collected
+      prompt_executed_seconds: 37.3
+    ideogram46_edit_with_kura_lora:
+      run_id: 20261222-2346_ideogram46-lora-v0490_395e
+      workflow: a user Ideogram 4.6 image-edit workflow (ideogram_4.6_int8_convrot, qwen3vl_8b_int8_convrot, flux2-vae), seed 1, 1056x768, 12 steps
+      lora: an AI-Toolkit LoRA trained through Kura, inserted by Kura as LoraLoaderModelOnly at strength 1
+      outcome: completed, 1 image collected
+      prompt_executed_seconds: 45.6
+      comparison: the same case rendered earlier the same day on the user's own newer ComfyUI checkout; mean absolute difference 0.024 of 255, 0.006% of pixels differ by more than 32
+runpod_render:
+  observed_at: '2026-12-23'
+  harness: kura render compile, launch --dry-run, launch (job runner), SECURE Pods, separate smoke workspace
+  anima_base:
+    run_id: 20261223-0013_anima-runpod-v0490-b_1dc6
+    gpu: NVIDIA A40 (SECURE, $0.59/hr)
+    outcome: completed, 1 image collected
+    prompt_executed_seconds: 19.8
+    launch_to_collected_seconds: about 245
+    comparison: the same frozen workflow, case, and model files as the local render gave a different composition (mean absolute difference 60 of 255); er_sde adds noise at every step, which may amplify differences between GPUs, but this was not tested
+  ideogram46_edit_with_kura_lora:
+    run_id: 20261223-0013_ideogram46-runpod-v0490-b_eeb2
+    gpu: NVIDIA RTX A5000 24 GB (SECURE, $0.27/hr)
+    outcome: completed, 1 image collected; Kura uploaded the LoRA and the input picture
+    prompt_executed_seconds: 21.6
+    launch_to_collected_seconds: about 340
+    comparison: against the local render, mean absolute difference 0.024 of 255, 0.007% of pixels differ by more than 32
+  earlier_attempt: run 20261223-0013_anima-runpod-v0490_c577 found no GPU in stock; no Pod was created
+  pods: both stopped by Kura after collection; kura doctor runpod lists no Pods
+  cost: about $0.07 GPU for both, from the hourly prices and run times
+limits:
+  - The two Anima base pictures (local RTX 4090, RunPod A40) are both intact but differ in composition; the cause was not found.
+  - The other shipped samples and an Anima LLLite render are not observed on the new image.
+  - Anima pixels were not compared with the old image.
+  - A failed or interrupted prompt was checked in source only.
