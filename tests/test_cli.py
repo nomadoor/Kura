@@ -572,7 +572,7 @@ class ImageCommandTests(unittest.TestCase):
             build = calls[0]
             self.assertEqual(build[build.index("--file") + 1], str(REPOSITORY / "docker/ai-toolkit/Dockerfile"))
             self.assertIn(
-                "AI_TOOLKIT_IMAGE=ostris/aitoolkit:0.14.1@sha256:7fc3a1e3e60b18ee8c9fa7bd2550089edd47b066116a1ee6f00a3813dc4279c8",
+                "AI_TOOLKIT_IMAGE=ostris/aitoolkit:0.14.4@sha256:413d8023bf0e3154834527f45ee044014755d33bfda54b78098839ffdb647889",
                 build,
             )
             self.assertEqual(build[-1], str(REPOSITORY))

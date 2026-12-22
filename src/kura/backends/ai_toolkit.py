@@ -49,9 +49,9 @@ AI_TOOLKIT_DATASET_OPTION_CAPABILITIES = {
 
 # The image digest is written once, in `kura.images.PINNED_IMAGES`.
 AI_TOOLKIT_PINNED_IMAGE = PINNED_IMAGES["ai-toolkit"]
-AI_TOOLKIT_PINNED_COMMIT = "be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5"
+AI_TOOLKIT_PINNED_COMMIT = "e49a068ba7a6faa1a427bf25d95088add2d3cbd3"
 
-# Registry snapshot from AI_TOOLKIT_PINNED_IMAGE (AI-Toolkit 0.14.1,
+# Registry snapshot from AI_TOOLKIT_PINNED_IMAGE (AI-Toolkit 0.14.4,
 # embedded commit AI_TOOLKIT_PINNED_COMMIT).
 # It is the union of
 # toolkit.util.get_model.LEGACY_ARCHS and the archs of get_model.get_all_models().
@@ -63,8 +63,8 @@ AI_TOOLKIT_PINNED_MODEL_ARCHS = frozenset({
     "flux2", "flux2_klein_4b", "flux2_klein_9b", "flux3", "flux_kontext", "hidream", "hidream_e1",
     "hidream_o1", "ideogram4", "ideogram4.6", "iris3b", "krea2", "ltx2", "ltx2.3", "ltx2.5", "lumina2",
     "mageflow", "mageflow_edit", "ming_image", "minimax_h3", "minimax_h3_image", "minimax_h3_omni",
-    "minimax_h3_ref2va", "minimax_h3_vsa", "moss_image", "nucleus_image", "omnigen2", "p_h3_image",
-    "pixart", "pixart_sigma", "prx_pixel", "qwen25_omni", "qwen35", "qwen38",
+    "minimax_h3_ref2va", "minimax_h3_vsa", "moss_image", "nucleus_image", "omnigen2", "ostris_mgit",
+    "p_h3_image", "pixart", "pixart_sigma", "prx_pixel", "qwen25_omni", "qwen35", "qwen38",
     "qwen_image", "qwen_image_2", "qwen_image_edit", "qwen_image_edit_plus", "sd1", "sd2",
     "sd3", "sdxl", "sensenova_u16", "ssd", "vega", "wan21", "wan21_i2v", "wan22_14b",
     "wan22_14b_i2v", "wan22_5b", "yue2", "zeta_chroma", "zimage", "zimage_l2p",
@@ -75,7 +75,7 @@ AI_TOOLKIT_MODEL_ARCH_VALUES = tuple(sorted({*AI_TOOLKIT_PINNED_MODEL_ARCHS, *ui
 # Architectures whose pinned model class reads references at their own size
 # (use_raw_control_images; krea2 and moss_image in edit mode, mageflow only as mageflow_edit). The
 # loader keeps one reference as one raw tensor and two or more as a list
-# (toolkit/dataloader_mixins.py:1371-1377, pinned be3d3fa1); the collator's torch.cat fails on one
+# (toolkit/dataloader_mixins.py:1371-1377, pinned e49a068b); the collator's torch.cat fails on one
 # reference of two sizes in a batch, and it raises on a batch that mixes one reference with a list
 # (toolkit/data_transfer_object/data_loader.py:352-378).
 AI_TOOLKIT_RAW_REFERENCE_ARCHS = frozenset({
@@ -84,12 +84,12 @@ AI_TOOLKIT_RAW_REFERENCE_ARCHS = frozenset({
     "qwen_image_2", "qwen_image_edit_plus",
 })
 # Raw-reference architectures whose model pads samples with fewer reference tokens, so a batch may
-# mix two and three references (ideogram4/src/pipeline.py:238-239, pinned be3d3fa1). Others are
+# mix two and three references (ideogram4/src/pipeline.py:238-239, pinned e49a068b). Others are
 # not known to, and minimax_h3 refuses it itself.
 AI_TOOLKIT_PADDED_REFERENCE_ARCHS = frozenset({"ideogram4.6"})
 
 # The multiple each model class rounds an image's sides to (`get_bucket_divisibility`, pinned
-# be3d3fa1). An image or video architecture left out (sd1, sdxl, flux, cogview4, ...) takes it from
+# e49a068b). An image or video architecture left out (sd1, sdxl, flux, cogview4, ...) takes it from
 # the VAE it loads, so it is not known before the run.
 AI_TOOLKIT_SIZE_MULTIPLES = {
     **dict.fromkeys((
@@ -101,12 +101,12 @@ AI_TOOLKIT_SIZE_MULTIPLES = {
     **dict.fromkeys((
         "anima", "chroma", "chroma_radiance", "ernie_image", "hidream_o1", "ltx2", "ltx2.3", "ltx2.5",
         "minimax_h3", "minimax_h3_image", "minimax_h3_omni", "minimax_h3_ref2va", "minimax_h3_vsa",
-        "nucleus_image", "p_h3_image", "qwen_image", "qwen_image_2", "qwen_image_edit",
+        "nucleus_image", "ostris_mgit", "p_h3_image", "qwen_image", "qwen_image_2", "qwen_image_edit",
         "qwen_image_edit_plus", "sensenova_u16", "wan22_5b", "zeta_chroma",
     ), 32),
 }
 
-# Pinned AI-Toolkit be3d3fa1, toolkit/data_loader.py:42-44. These
+# Pinned AI-Toolkit e49a068b, toolkit/data_loader.py:42-44. These
 # are the folder loader's exact lowercase extension lists.
 AI_TOOLKIT_IMAGE_SUFFIXES = frozenset({".jpeg", ".jpg", ".png", ".webp"})
 AI_TOOLKIT_VIDEO_SUFFIXES = frozenset({".avi", ".flv", ".m4v", ".mkv", ".mov", ".mp4", ".webm", ".wmv"})
@@ -182,7 +182,7 @@ AI_TOOLKIT_PROJECTION_PROFILES = {
         # The pinned flux3 reads every reference of a sample: get_noise_prediction unpacks the
         # loader's (B, N, C, H, W) stack into N references, and use_raw_control_images keeps each
         # unresized for _fit_reference to size by area (extensions_built_in/diffusion_models/flux3/
-        # flux3.py:114-115 and 515-539, pinned 0.14.1). Kura projects one reference because no
+        # flux3.py:114-115 and 515-539, pinned 0.14.4). Kura projects one reference because no
         # run has verified several.
         "architectures": ("flux3", "flux_kontext", "hidream_e1", "qwen_image_edit"),
         "shape": "image-control",
@@ -242,7 +242,7 @@ AI_TOOLKIT_PROJECTION_PROFILES = {
     },
     "up-to-three-control-image": {
         # Ideogram 4.6 reads every reference of a sample, each scaled to the target's pixel area, up
-        # to 20,480 reference tokens (ideogram46.py:281-313, pinned be3d3fa1): about 5 references
+        # to 20,480 reference tokens (ideogram46.py:281-313, pinned e49a068b): about 5 references
         # at a 2048x2048 target. Its UI offers three slots; Kura projects up to three until a run
         # verifies more.
         "architectures": ("ideogram4.6",),
@@ -522,7 +522,7 @@ def _native_config_architecture(value: str) -> str:
     """The architecture the pinned trainer runs for a native_config.model.arch value.
 
     ModelConfig strips a display tag and maps flex1 to flux (toolkit/config_modules.py:776-781 at
-    be3d3fa1). backend.config.model_arch takes the listed values only, so this reads the escape hatch.
+    e49a068b). backend.config.model_arch takes the listed values only, so this reads the escape hatch.
     """
     architecture = value.split(":", 1)[0]
     return "flux" if architecture == "flex1" else architecture
@@ -1368,7 +1368,7 @@ def display_ai_toolkit(run: dict[str, Any]) -> dict[str, Any]:
 
 def _trained_size(width: int, height: int, resolution: int, multiple: int) -> tuple[int, int]:
     """The size the pinned trainer trains an image at (`get_bucket_for_image_size`,
-    toolkit/buckets.py, be3d3fa1): `resolution` squared caps the pixels, and a smaller image is
+    toolkit/buckets.py, e49a068b): `resolution` squared caps the pixels, and a smaller image is
     not enlarged."""
     limit = resolution * resolution
     target = min(width * height, limit)

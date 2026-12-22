@@ -1,7 +1,7 @@
 Kura: stop on a CUDA out-of-memory error in a training step instead of skipping the batch.
 
-Upstream jobs/process/BaseSDTrainProcess.py (ostris/aitoolkit:0.14.1, commit
-be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5, lines 2649-2675) catches an out-of-memory error in
+Upstream jobs/process/BaseSDTrainProcess.py (ostris/aitoolkit:0.14.4, commit
+e49a068ba7a6faa1a427bf25d95088add2d3cbd3, lines 2649-2675) catches an out-of-memory error in
 `hook_train_loop`, discards that batch, and continues, aborting only after the fourth OOM in a
 row. The loop step still advances for the discarded batch, so the progress bar, the final save's
 `training_info.step`, and Kura's status claim updates the run did not make; Kura's state runner

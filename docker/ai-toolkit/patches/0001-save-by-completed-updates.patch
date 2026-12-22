@@ -1,7 +1,7 @@
 Kura: decide, name, and record a step save by the optimizer updates it holds.
 
-Upstream jobs/process/BaseSDTrainProcess.py (ostris/aitoolkit:0.14.1, commit
-be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5) runs the loop over the 0-based iteration index
+Upstream jobs/process/BaseSDTrainProcess.py (ostris/aitoolkit:0.14.4, commit
+e49a068ba7a6faa1a427bf25d95088add2d3cbd3) runs the loop over the 0-based iteration index
 `step` and sets `self.step_num = step` (lines 2561-2571). It decides a save on that index
 (`is_save_step = ... self.step_num % save_every == 0`, ~2582), skips it on the first
 iteration (`if self.step_num != self.start_step`, ~2734), and saves after the iteration's

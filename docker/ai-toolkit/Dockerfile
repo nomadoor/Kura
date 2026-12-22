@@ -1,4 +1,4 @@
-ARG AI_TOOLKIT_IMAGE=ostris/aitoolkit:0.14.1@sha256:7fc3a1e3e60b18ee8c9fa7bd2550089edd47b066116a1ee6f00a3813dc4279c8
+ARG AI_TOOLKIT_IMAGE=ostris/aitoolkit:0.14.4@sha256:413d8023bf0e3154834527f45ee044014755d33bfda54b78098839ffdb647889
 FROM ${AI_TOOLKIT_IMAGE}
 
 ARG AI_TOOLKIT_IMAGE
@@ -37,17 +37,19 @@ RUN echo "${AI_TOOLKIT_H3_GRADIENT_PATCH_SHA256}  /tmp/minimax_h3_finite_gradien
         > /opt/kura-ai-toolkit-source-patch.json \
     && rm /tmp/minimax_h3_finite_gradients.patch
 
-# Upstream BaseSDTrainProcess.py (be3d3fa, lines 2582 and 2734-2744) decides, names, and
+# Upstream BaseSDTrainProcess.py (e49a068, lines 2582 and 2734-2744) decides, names, and
 # records a step save by the 0-based iteration index, so `_N` holds N+1 optimizer updates;
 # 0001 decides, names, and records it by the updates it holds, which Kura's AI-Toolkit state
 # runner and plan read. 0002 stops on an out-of-memory error in a training step, where upstream
 # discards the batch and keeps going while the loop step still advances (lines 2649-2675). See
 # each patch header. 0003 lets train.timestep_logit_mean and timestep_logit_std shape sigmoid
 # timesteps, which upstream draws with mean 0 and std 1 only (custom_flowmatch_sampler.py,
-# lines 131-144).
+# lines 131-144). 0004 makes an Ideogram 4.6 repo id load that repository, where upstream takes
+# whichever packaging of the weights a local cache already holds.
 COPY docker/ai-toolkit/patches/0001-save-by-completed-updates.patch /tmp/kura-ai-toolkit-patches/0001-save-by-completed-updates.patch
 COPY docker/ai-toolkit/patches/0002-fail-on-training-step-oom.patch /tmp/kura-ai-toolkit-patches/0002-fail-on-training-step-oom.patch
 COPY docker/ai-toolkit/patches/0003-sigmoid-timestep-logit-mean.patch /tmp/kura-ai-toolkit-patches/0003-sigmoid-timestep-logit-mean.patch
+COPY docker/ai-toolkit/patches/0004-ideogram46-loads-the-named-weights.patch /tmp/kura-ai-toolkit-patches/0004-ideogram46-loads-the-named-weights.patch
 
 RUN cd /app/ai-toolkit \
     && git apply --check /tmp/kura-ai-toolkit-patches/0001-save-by-completed-updates.patch \
@@ -56,11 +58,14 @@ RUN cd /app/ai-toolkit \
     && git apply /tmp/kura-ai-toolkit-patches/0002-fail-on-training-step-oom.patch \
     && git apply --check /tmp/kura-ai-toolkit-patches/0003-sigmoid-timestep-logit-mean.patch \
     && git apply /tmp/kura-ai-toolkit-patches/0003-sigmoid-timestep-logit-mean.patch \
+    && git apply --check /tmp/kura-ai-toolkit-patches/0004-ideogram46-loads-the-named-weights.patch \
+    && git apply /tmp/kura-ai-toolkit-patches/0004-ideogram46-loads-the-named-weights.patch \
     && rm -r /tmp/kura-ai-toolkit-patches
 
 LABEL io.kura.patch.save-step="completed-updates-v1"
 LABEL io.kura.patch.training-step-oom="fail-v1"
 LABEL io.kura.patch.sigmoid-timestep="logit-mean-std-v1"
+LABEL io.kura.patch.ideogram46-weights="named-source-v1"
 
 # The base image still trusts the eMudhra intermediate CAs whose keys were compromised on
 # 2026-10-19. Raise every trust store in the image to the first release that drops them; the
