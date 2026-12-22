@@ -870,8 +870,8 @@ class BackendSurfaceContractTests(unittest.TestCase):
 
     def test_ai_toolkit_selector_catalog_is_tied_to_the_declared_image_pin(self) -> None:
         repository = Path(__file__).resolve().parents[1]
-        base_pin = "ostris/aitoolkit:0.14.1@sha256:7fc3a1e3e60b18ee8c9fa7bd2550089edd47b066116a1ee6f00a3813dc4279c8"
-        runtime_pin = "nomadoor/kura-ai-toolkit@sha256:216c08a9e95a50089f94fe604b16a54e4e3b023d90318c910a91c9e03e94f599"
+        base_pin = "ostris/aitoolkit:0.14.4@sha256:413d8023bf0e3154834527f45ee044014755d33bfda54b78098839ffdb647889"
+        runtime_pin = "nomadoor/kura-ai-toolkit@sha256:d8f7bdda959b1b722f608582c0ef15b1598054accb05eb1baea92a1439ca5da3"
         dockerfile = (repository / "docker" / "ai-toolkit" / "Dockerfile").read_text(encoding="utf-8")
         self.assertEqual(dockerfile.splitlines()[:2], [f"ARG AI_TOOLKIT_IMAGE={base_pin}", "FROM ${AI_TOOLKIT_IMAGE}"])
 
@@ -1307,7 +1307,7 @@ class BackendSurfaceContractTests(unittest.TestCase):
     def test_ai_toolkit_references_with_a_batch_above_one_are_refused_where_the_collator_fails(self) -> None:
         # The pinned collator raises when a batch mixes one-reference and several-reference samples,
         # and torch.cat fails on one raw-size reference per sample of different sizes
-        # (toolkit/data_transfer_object/data_loader.py and dataloader_mixins.py, pinned be3d3fa1).
+        # (toolkit/data_transfer_object/data_loader.py and dataloader_mixins.py, pinned e49a068b).
         # It fails at a shuffle-dependent step after the model loaded, so the projection refuses first.
         def project(arch: str, base: str, batch_size: int, samples: tuple) -> None:
             config = {"model_arch": arch, "dataset_config": {}, "batch_size": batch_size}

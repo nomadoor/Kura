@@ -1,7 +1,7 @@
 Kura: let train.timestep_logit_mean and timestep_logit_std shape sigmoid timesteps.
 
-Upstream toolkit/samplers/custom_flowmatch_sampler.py (ostris/aitoolkit:0.14.1, commit
-be3d3fa1d85de62e3f36e8c6dceee59700ed1ce5, lines 131-144) draws `timestep_type: sigmoid` as a
+Upstream toolkit/samplers/custom_flowmatch_sampler.py (ostris/aitoolkit:0.14.4, commit
+e49a068ba7a6faa1a427bf25d95088add2d3cbd3, lines 131-144) draws `timestep_type: sigmoid` as a
 logit-normal with mean 0 and std 1 only, so a recipe that trains around another mean, such as
 Ideogram 4.6's own (examples/lora_training in ideogram-oss/ideogram4.6: noise level
 sigmoid(N(mu, 1)) with mu = 1 + 0.5 * ln(pixels / 512^2)), cannot be authored. This makes the noise

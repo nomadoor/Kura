@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 PINNED_IMAGES: dict[str, str] = {
-    "ai-toolkit": "nomadoor/kura-ai-toolkit@sha256:216c08a9e95a50089f94fe604b16a54e4e3b023d90318c910a91c9e03e94f599",
+    "ai-toolkit": "nomadoor/kura-ai-toolkit@sha256:d8f7bdda959b1b722f608582c0ef15b1598054accb05eb1baea92a1439ca5da3",
     "musubi-tuner": "nomadoor/kura-musubi-tuner@sha256:95ac80592fc5f717cf071a4420bfaee797eb19dece4d2101ebd33962fc3743a9",
     "sd-scripts": "nomadoor/kura-sd-scripts@sha256:561c7bf87582f52c50b989cdc5e1a76f0346d02fc890565c4cc35ebf1245fefc",
     "comfyui": "nomadoor/kura-comfyui@sha256:865a6b5b6103f6d55b5d1522e1f91b6bd4da6d874153ee638c1644d8f8fefc7c",
@@ -21,7 +21,7 @@ PINNED_IMAGES: dict[str, str] = {
 # The build argument that selects each image's upstream source, and the value
 # the pinned image was built with. AI-Toolkit builds on the upstream image.
 BUILD_SOURCES: dict[str, tuple[str, str]] = {
-    "ai-toolkit": ("AI_TOOLKIT_IMAGE", "ostris/aitoolkit:0.14.1@sha256:7fc3a1e3e60b18ee8c9fa7bd2550089edd47b066116a1ee6f00a3813dc4279c8"),
+    "ai-toolkit": ("AI_TOOLKIT_IMAGE", "ostris/aitoolkit:0.14.4@sha256:413d8023bf0e3154834527f45ee044014755d33bfda54b78098839ffdb647889"),
     "musubi-tuner": ("MUSUBI_TUNER_REF", "v0.3.6"),
     "sd-scripts": ("SD_SCRIPTS_REF", "88ff6b5391e89822d0463df8769591273d0d28b1"),
     "comfyui": ("COMFYUI_REF", "81ede5430d11d1b4020e8bf0d84fbf990896696e"),
@@ -53,6 +53,7 @@ IMAGE_CUDA_VERSIONS: dict[str, str] = {
     "sha256:9918aa0bd3b2f5c1958ae6272a61f63b0f3b51929d6820090da1f53942d04f86": "13.0",
     "sha256:690fcf8b36a630f679f7df828bbc14ce3cd9bcbed15124cd2ac02d792cc2aecc": "13.0",
     "sha256:216c08a9e95a50089f94fe604b16a54e4e3b023d90318c910a91c9e03e94f599": "13.0",
+    "sha256:d8f7bdda959b1b722f608582c0ef15b1598054accb05eb1baea92a1439ca5da3": "13.0",
     "sha256:95ac80592fc5f717cf071a4420bfaee797eb19dece4d2101ebd33962fc3743a9": "13.0",
     "sha256:6d5c9aa192aa57408f890fcd25507d993b94ae64ed5369b220d7afbba28ef3ea": "12.8",
     "sha256:561c7bf87582f52c50b989cdc5e1a76f0346d02fc890565c4cc35ebf1245fefc": "12.8",

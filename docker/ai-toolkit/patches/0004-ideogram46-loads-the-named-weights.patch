@@ -1,0 +1,310 @@
+Kura: load the Ideogram 4.6 weights the run names, not whichever packaging a cache holds.
+
+Upstream commit 636907df1 (first in ostris/aitoolkit 0.14.2; checked at 0.14.4, commit
+e49a068ba7a6faa1a427bf25d95088add2d3cbd3) makes either Ideogram 4.6 repo id mean both: for
+each component it takes a local ComfyUI-format file, then the diffusers repo if it is already in
+the Hugging Face cache, and downloads the named repo only when nothing is local. The same run
+could then load different files on a warm local cache and on a fresh Pod, under one record that
+names one repository. This reverses that commit in its two files, so a repo id loads that
+repository, as in 0.14.1. Applied last; the other Kura patches do not touch these files. Remove
+it when upstream can be told to load exactly the named source.
+
+diff --git a/extensions_built_in/diffusion_models/ideogram4/ideogram46.py b/extensions_built_in/diffusion_models/ideogram4/ideogram46.py
+index 71b28ed..82da399 100644
+--- a/extensions_built_in/diffusion_models/ideogram4/ideogram46.py
++++ b/extensions_built_in/diffusion_models/ideogram4/ideogram46.py
+@@ -16,13 +16,13 @@ from transformers import AutoTokenizer
+ 
+ from .ideogram4 import HF_TOKEN, Ideogram4Model
+ from .src.checkpoints46 import (
+-    CONVROT_QTYPE,
+     QWEN3_VL_8B_REPO,
+     Ideogram46TextEncoder,
++    comfy_text_encoder_file,
++    comfy_transformer_file,
++    comfy_vae_file,
++    is_comfy_source,
+     resolve_hub_file,
+-    text_encoder_source,
+-    transformer_source,
+-    vae_source,
+ )
+ from .src.pipeline import pad_text_features, predict_velocity
+ from .src.pipeline46 import (
+@@ -76,21 +76,13 @@ class Ideogram46Model(Ideogram4Model):
+         return Ideogram4Transformer2DModel.aitk_config_from_state_dict(state_dict)
+ 
+     def _load_transformer(self, base: str):
+-        qtype = self.model_config.qtype if self.model_config.quantize else None
+-        # the int8 file is kept only as it is: an accuracy recovery adapter
+-        # quantizes from full weights
+-        convrot8 = (
+-            qtype == CONVROT_QTYPE and not self.model_config.accuracy_recovery_adapter
+-        )
+-        path, base = transformer_source(
+-            base,
+-            convrot8=convrot8,
+-            hf_token=HF_TOKEN,
+-            status_fn=self.print_and_status_update,
+-        )
+-        if path is None:
++        if not is_comfy_source(base):
+             return super()._load_transformer(base)
+         self.print_and_status_update("Loading transformer")
++        qtype = self.model_config.qtype if self.model_config.quantize else None
++        path = comfy_transformer_file(
++            base, qtype=qtype, hf_token=HF_TOKEN, status_fn=self.print_and_status_update
++        )
+         self.print_and_status_update(f"  - transformer weights: {path}")
+         transformer = Ideogram4Transformer2DModel.load_model(
+             path, dtype=self.torch_dtype, qtype=qtype, quantize_on_load=False
+@@ -101,10 +93,9 @@ class Ideogram46Model(Ideogram4Model):
+     def _load_text_encoder(self, base: str):
+         te_kwargs = self.component_load_kwargs("te")
+         te_path = self.model_config.model_kwargs.get("text_encoder_path")
+-        if te_path is None:
+-            te_path = text_encoder_source(
+-                base,
+-                convrot8=te_kwargs["qtype"] == CONVROT_QTYPE,
++        if te_path is None and is_comfy_source(base):
++            te_path = comfy_text_encoder_file(
++                qtype=te_kwargs["qtype"],
+                 hf_token=HF_TOKEN,
+                 status_fn=self.print_and_status_update,
+             )
+@@ -129,18 +120,18 @@ class Ideogram46Model(Ideogram4Model):
+         return tokenizer, text_encoder
+ 
+     def _load_vae(self, base: str):
++        if not is_comfy_source(base):
++            return super()._load_vae(base)
++        self.print_and_status_update("Loading VAE")
+         path = self.model_config.vae_path
+         if path is None:
+-            path, base = vae_source(
+-                base, hf_token=HF_TOKEN, status_fn=self.print_and_status_update
++            path = comfy_vae_file(
++                hf_token=HF_TOKEN, status_fn=self.print_and_status_update
+             )
+-            if path is None:
+-                return super()._load_vae(base)
+         elif not os.path.exists(path):
+             path = resolve_hub_file(
+                 path, hf_token=HF_TOKEN, status_fn=self.print_and_status_update
+             )
+-        self.print_and_status_update(f"Loading VAE from {path}")
+         state_dict = load_file(path)
+         if any(k.startswith("encoder.down_blocks.") for k in state_dict):
+             state_dict = convert_diffusers_state_dict(state_dict)
+diff --git a/extensions_built_in/diffusion_models/ideogram4/src/checkpoints46.py b/extensions_built_in/diffusion_models/ideogram4/src/checkpoints46.py
+index 3c27b43..f6cca6d 100644
+--- a/extensions_built_in/diffusion_models/ideogram4/src/checkpoints46.py
++++ b/extensions_built_in/diffusion_models/ideogram4/src/checkpoints46.py
+@@ -1,50 +1,37 @@
+-"""Where Ideogram 4.6 weights come from.
++"""Ideogram 4.6 weights in the ComfyUI layout.
+ 
+-Two packagings of the same weights: the diffusers repo
+-(ideogram-ai/Ideogram-4.6-dev, bf16, HF cache) and the ComfyUI files
+-(ideogram-ai/Ideogram-4.6-dev-Comfy, int8 convrot or bf16, under MODELS_PATH).
+-Either repo id as name_or_path picks, per component:
++Files live under MODELS_PATH named like the ideogram-ai/Ideogram-4.6-dev-Comfy
++repack and are downloaded there only when missing.
+ 
+-1. the local int8 convrot file, only when convrot8 is the requested
+-   quantization (it then loads as it is);
+-2. the local bf16 comfy file;
+-3. the diffusers repo already in the HF cache (stock Qwen3-VL for the text
+-   encoder);
+-4. nothing local: a download from the repo that was named. The Comfy repo
+-   gives the int8 convrot file for convrot8 and the bf16 file otherwise.
++- ``ideogram-ai/Ideogram-4.6-dev-Comfy``: the DiT, int8 convrot or bf16,
++  whichever is local (ranked for the requested qtype), else the best-ranked
++  one is downloaded.
++- ``org/repo/path/file.safetensors`` or a local file: that file.
+ 
+-The int8 convrot file is never dequantized to serve another request.
+-
+-``org/repo/path/file.safetensors`` or a local file loads that file. Any other
+-name_or_path (a fine-tune repo, a local diffusers folder) loads as named.
++Any other name_or_path (the diffusers repo, a local diffusers folder) is not
++handled here and loads exactly as named.
+ 
+ The text encoder is stock Qwen3-VL-8B-Instruct, so config + tokenizer come
+ from the Qwen repo. The VAE is the shared FLUX.2 file.
+ """
+ 
+-import json
+ import os
+-from typing import Callable, Optional, Tuple
++from typing import Callable, Optional
+ 
+-from toolkit.models.v2.resolver import resolve_comfy_candidates
++from toolkit.models.v2.resolver import comfy_precision_rank, resolve_comfy_candidates
+ from toolkit.models.v2.text_encoders.qwen3_vl import Qwen3VLModelEncoder
+ 
+-DIFFUSERS_REPO = "ideogram-ai/Ideogram-4.6-dev"
+ COMFY_REPO = "ideogram-ai/Ideogram-4.6-dev-Comfy"
+ QWEN3_VL_8B_REPO = "Qwen/Qwen3-VL-8B-Instruct"
+ 
+-# the quantization the int8 convrot files hold
+-CONVROT_QTYPE = "convrot8"
+-
+-# (int8 convrot, bf16)
+-COMFY_TRANSFORMER_FILES = (
++COMFY_TRANSFORMER_FILES = [
+     "diffusion_models/ideogram_4.6_int8_convrot.safetensors",
+     "diffusion_models/ideogram_4.6_bf16.safetensors",
+-)
+-COMFY_TEXT_ENCODER_FILES = (
++]
++COMFY_TEXT_ENCODER_FILES = [
+     "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+     "text_encoders/qwen3vl_8b_bf16.safetensors",
+-)
++]
+ COMFY_VAE_FILE = "vae/flux2-vae.safetensors"
+ 
+ # comfy prefix -> Qwen3VLModel prefix
+@@ -88,8 +75,8 @@ class Ideogram46TextEncoder(Qwen3VLModelEncoder):
+         return converted
+ 
+ 
+-def _is_file_ref(name_or_path: str) -> bool:
+-    return name_or_path.endswith(".safetensors")
++def is_comfy_source(name_or_path: str) -> bool:
++    return name_or_path == COMFY_REPO or name_or_path.endswith(".safetensors")
+ 
+ 
+ def resolve_hub_file(
+@@ -114,111 +101,41 @@ def resolve_hub_file(
+     )
+ 
+ 
+-def _local_comfy_file(repo_rel: str) -> Optional[str]:
+-    return resolve_comfy_candidates([repo_rel], repo_id=COMFY_REPO, local_only=True)
+-
+-
+-def _hub_cached(repo_id: str, subfolder: str, basename: str) -> bool:
+-    """Whether a diffusers-layout component (single file or every shard) is
+-    already in the HF cache."""
+-    from huggingface_hub import try_to_load_from_cache
+-
+-    def cached(rel: str) -> Optional[str]:
+-        found = try_to_load_from_cache(repo_id, rel)
+-        return found if isinstance(found, str) else None
+-
+-    prefix = f"{subfolder}/" if subfolder else ""
+-    index = cached(f"{prefix}{basename}.safetensors.index.json")
+-    if index is None:
+-        return cached(f"{prefix}{basename}.safetensors") is not None
+-    with open(index) as f:
+-        shards = set(json.load(f)["weight_map"].values())
+-    return all(cached(f"{prefix}{shard}") is not None for shard in shards)
+-
+-
+-def _pick_comfy_file(
+-    files: Tuple[str, str],
+-    convrot8: bool,
+-    hub_cached: bool,
+-    download: bool,
+-    hf_token: Optional[str],
+-    status_fn: Optional[Callable[[str], None]],
+-) -> Optional[str]:
+-    """The comfy file to load, or None for the diffusers-layout source."""
+-    convrot_file, bf16_file = files
+-    if convrot8:
+-        found = _local_comfy_file(convrot_file)
+-        if found is not None:
+-            return found
+-    found = _local_comfy_file(bf16_file)
++def _best_comfy_file(candidates, qtype, hf_token, status_fn) -> str:
++    found = resolve_comfy_candidates(
++        candidates, repo_id=COMFY_REPO, local_only=True, qtype=qtype
++    )
+     if found is not None:
+         return found
+-    if hub_cached or not download:
+-        return None
++    best = min(candidates, key=lambda c: comfy_precision_rank(c, qtype=qtype))
+     return resolve_comfy_candidates(
+-        [convrot_file if convrot8 else bf16_file],
+-        repo_id=COMFY_REPO,
+-        hf_token=hf_token,
+-        status_fn=status_fn,
++        [best], repo_id=COMFY_REPO, hf_token=hf_token, status_fn=status_fn
+     )
+ 
+ 
+-def transformer_source(
++def comfy_transformer_file(
+     name_or_path: str,
+-    convrot8: bool = False,
++    qtype: Optional[str] = None,
+     hf_token: Optional[str] = None,
+     status_fn: Optional[Callable[[str], None]] = None,
+-) -> Tuple[Optional[str], Optional[str]]:
+-    """(comfy file, diffusers checkpoint): one of them is set."""
+-    if _is_file_ref(name_or_path):
+-        return resolve_hub_file(name_or_path, hf_token=hf_token, status_fn=status_fn), None
+-    if name_or_path not in (DIFFUSERS_REPO, COMFY_REPO):
+-        return None, name_or_path
+-    path = _pick_comfy_file(
+-        COMFY_TRANSFORMER_FILES,
+-        convrot8,
+-        hub_cached=_hub_cached(DIFFUSERS_REPO, "transformer", "diffusion_pytorch_model"),
+-        download=name_or_path == COMFY_REPO,
+-        hf_token=hf_token,
+-        status_fn=status_fn,
+-    )
+-    return path, (DIFFUSERS_REPO if path is None else None)
++) -> str:
++    if name_or_path.endswith(".safetensors"):
++        return resolve_hub_file(name_or_path, hf_token=hf_token, status_fn=status_fn)
++    return _best_comfy_file(COMFY_TRANSFORMER_FILES, qtype, hf_token, status_fn)
+ 
+ 
+-def text_encoder_source(
+-    name_or_path: str,
+-    convrot8: bool = False,
++def comfy_text_encoder_file(
++    qtype: Optional[str] = None,
+     hf_token: Optional[str] = None,
+     status_fn: Optional[Callable[[str], None]] = None,
+-) -> Optional[str]:
+-    """The comfy file to load, or None for the stock Qwen3-VL repo. Every
+-    checkpoint uses the same text encoder, so local files serve all of them."""
+-    return _pick_comfy_file(
+-        COMFY_TEXT_ENCODER_FILES,
+-        convrot8,
+-        hub_cached=_hub_cached(QWEN3_VL_8B_REPO, "", "model"),
+-        download=name_or_path == COMFY_REPO or _is_file_ref(name_or_path),
+-        hf_token=hf_token,
+-        status_fn=status_fn,
+-    )
++) -> str:
++    return _best_comfy_file(COMFY_TEXT_ENCODER_FILES, qtype, hf_token, status_fn)
+ 
+ 
+-def vae_source(
+-    name_or_path: str,
++def comfy_vae_file(
+     hf_token: Optional[str] = None,
+     status_fn: Optional[Callable[[str], None]] = None,
+-) -> Tuple[Optional[str], Optional[str]]:
+-    """(comfy file, diffusers checkpoint): one of them is set."""
+-    if not _is_file_ref(name_or_path) and name_or_path not in (DIFFUSERS_REPO, COMFY_REPO):
+-        return None, name_or_path
+-    found = _local_comfy_file(COMFY_VAE_FILE)
+-    if found is not None:
+-        return found, None
+-    if name_or_path == DIFFUSERS_REPO or _hub_cached(
+-        DIFFUSERS_REPO, "vae", "diffusion_pytorch_model"
+-    ):
+-        return None, DIFFUSERS_REPO
+-    path = resolve_comfy_candidates(
++) -> str:
++    return resolve_comfy_candidates(
+         [COMFY_VAE_FILE], repo_id=COMFY_REPO, hf_token=hf_token, status_fn=status_fn
+     )
+-    return path, None
