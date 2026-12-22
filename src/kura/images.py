@@ -15,7 +15,7 @@ PINNED_IMAGES: dict[str, str] = {
     "ai-toolkit": "nomadoor/kura-ai-toolkit@sha256:216c08a9e95a50089f94fe604b16a54e4e3b023d90318c910a91c9e03e94f599",
     "musubi-tuner": "nomadoor/kura-musubi-tuner@sha256:95ac80592fc5f717cf071a4420bfaee797eb19dece4d2101ebd33962fc3743a9",
     "sd-scripts": "nomadoor/kura-sd-scripts@sha256:6d5c9aa192aa57408f890fcd25507d993b94ae64ed5369b220d7afbba28ef3ea",
-    "comfyui": "nomadoor/kura-comfyui@sha256:ba833cb949303d5cde6b422e73ec9bcdaca6168d41de7b1c187749e7fe22b0c4",
+    "comfyui": "nomadoor/kura-comfyui@sha256:865a6b5b6103f6d55b5d1522e1f91b6bd4da6d874153ee638c1644d8f8fefc7c",
 }
 
 # The build argument that selects each image's upstream source, and the value
@@ -24,7 +24,7 @@ BUILD_SOURCES: dict[str, tuple[str, str]] = {
     "ai-toolkit": ("AI_TOOLKIT_IMAGE", "ostris/aitoolkit:0.14.1@sha256:7fc3a1e3e60b18ee8c9fa7bd2550089edd47b066116a1ee6f00a3813dc4279c8"),
     "musubi-tuner": ("MUSUBI_TUNER_REF", "v0.3.6"),
     "sd-scripts": ("SD_SCRIPTS_REF", "690ea7f96c23182352ec63def76d431c6120bd2f"),
-    "comfyui": ("COMFYUI_REF", "8713616fcc321624e306bbd36be5906203dcb0dc"),
+    "comfyui": ("COMFYUI_REF", "81ede5430d11d1b4020e8bf0d84fbf990896696e"),
 }
 
 # The CUDA version each image Kura has pinned was built with, by digest, so a
@@ -55,7 +55,7 @@ IMAGE_CUDA_VERSIONS: dict[str, str] = {
     "sha256:216c08a9e95a50089f94fe604b16a54e4e3b023d90318c910a91c9e03e94f599": "13.0",
     "sha256:95ac80592fc5f717cf071a4420bfaee797eb19dece4d2101ebd33962fc3743a9": "13.0",
     "sha256:6d5c9aa192aa57408f890fcd25507d993b94ae64ed5369b220d7afbba28ef3ea": "12.8",
-    "sha256:ba833cb949303d5cde6b422e73ec9bcdaca6168d41de7b1c187749e7fe22b0c4": "13.0",
+    "sha256:865a6b5b6103f6d55b5d1522e1f91b6bd4da6d874153ee638c1644d8f8fefc7c": "13.0",
 }
 
 # The newest CUDA version seen on RunPod hosts (2026-10-07). A newer driver
