@@ -29,6 +29,9 @@ Use this reference only for `backend.name: ai-toolkit`.
   with `|`, or `accuracy_recovery_adapter`), which the trainer refuses at start.
 - After a pin upgrade, regenerate the baseline with
   `uv run python scripts/extract_ai_toolkit_baseline.py` and review its diff.
+- After a pin upgrade, also compare `AI_TOOLKIT_SIZE_MULTIPLES` and `_trained_size`
+  with the new `get_bucket_divisibility` methods and `toolkit/buckets.py`; the plan's
+  `trained_sizes` comes from them.
 - Keep Hugging Face cache paths configurable and inside the mounted workspace.
 - Build and run through the pinned image. Record its immutable digest and
   embedded source commit; never treat a mutable tag as sufficient provenance.

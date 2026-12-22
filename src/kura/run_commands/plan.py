@@ -1208,6 +1208,39 @@ def _general_resolution(run: dict[str, Any]) -> Any:
     return adapter.general_resolution(run)
 
 
+def _trained_sizes(run: dict[str, Any], samples: Any) -> dict[str, Any] | None:
+    """The sizes the trainer will train a dataset's targets at, from the sizes frozen at compile."""
+    adapter = _run_adapter(run)
+    if adapter is None or adapter.trained_sizes is None or not isinstance(samples, list):
+        return None
+    sizes = [
+        size for sample in samples if isinstance(sample, dict)
+        if isinstance(size := sample.get("target_size"), list) and len(size) == 2 and all(size)
+    ]
+    facts = adapter.trained_sizes(run, sizes)
+    return None if facts is None else {**facts, "unread": len(samples) - len(sizes)}
+
+
+def _append_trained_sizes(lines: list[str], facts: dict[str, Any], *, listed: int = 10) -> None:
+    if facts.get("not_predicted"):
+        _append_kv(lines, "trained_sizes", f"not predicted: {facts['not_predicted']}", indent=4)
+        return
+    lines.append("    trained_sizes (predicted from the image files; the trainer's log has the sizes it used)")
+    for entry in facts["resolutions"]:
+        rows = entry["sizes"]
+        pixels = [row["width"] * row["height"] / 1_000_000 for row in rows]
+        span = " to ".join(dict.fromkeys(f"{value:.2f}" for value in (min(pixels), max(pixels))))
+        lines.append(
+            f"      resolution {entry['resolution']} (upper limit): {sum(row['images'] for row in rows)} images, "
+            f"{len(rows)} size{'' if len(rows) == 1 else 's'}, {span} MP"
+        )
+        lines.extend(f"        {row['width']}x{row['height']}: {row['images']}" for row in rows[:listed])
+        if rows[listed:]:
+            lines.append(f"        {len(rows) - listed} more sizes: {sum(row['images'] for row in rows[listed:])} images (--json lists all)")
+    if facts.get("unread"):
+        lines.append(f"      not counted: {facts['unread']} samples whose size Kura does not read, such as videos")
+
+
 def _dataset_runtime_checks(run_dir: Path) -> list[dict[str, Any]]:
     projection = load_frozen_dataset_projection(
         run_dir / "resolved", required=False,
@@ -1334,6 +1367,7 @@ def _run_plan_payload(run_id: str) -> dict[str, Any]:
                 "aspect_ratio_mismatches": facts.get("aspect_ratio_mismatches") or {},
                 "structural_findings": len(issues),
             }
+            dataset_payload["trained_sizes"] = _trained_sizes(run, contract.get("samples"))
         datasets.append(dataset_payload)
 
     dataset_input_payload = None
@@ -1681,6 +1715,8 @@ def format_run_plan(payload: dict[str, Any]) -> str:
             contract = dataset.get("observations") if isinstance(dataset.get("observations"), dict) else None
             if contract is not None:
                 _append_kv(lines, "observed", contract, indent=4)
+            if isinstance(dataset.get("trained_sizes"), dict):
+                _append_trained_sizes(lines, dataset["trained_sizes"])
     else:
         lines.append("  - none")
 
