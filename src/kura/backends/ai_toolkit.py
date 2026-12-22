@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -85,6 +87,24 @@ AI_TOOLKIT_RAW_REFERENCE_ARCHS = frozenset({
 # mix two and three references (ideogram4/src/pipeline.py:238-239, pinned be3d3fa1). Others are
 # not known to, and minimax_h3 refuses it itself.
 AI_TOOLKIT_PADDED_REFERENCE_ARCHS = frozenset({"ideogram4.6"})
+
+# The multiple each model class rounds an image's sides to (`get_bucket_divisibility`, pinned
+# be3d3fa1). An image or video architecture left out (sd1, sdxl, flux, cogview4, ...) takes it from
+# the VAE it loads, so it is not known before the run.
+AI_TOOLKIT_SIZE_MULTIPLES = {
+    **dict.fromkeys((
+        "boogu_image", "boogu_image_edit", "f-lite", "fibo2", "flex2", "flux2", "flux2_klein_4b",
+        "flux2_klein_9b", "flux3", "flux_kontext", "hidream", "hidream_e1", "ideogram4", "ideogram4.6",
+        "iris3b", "krea2", "mageflow", "mageflow_edit", "ming_image", "moss_image", "omnigen2",
+        "prx_pixel", "wan21", "wan21_i2v", "wan22_14b", "wan22_14b_i2v", "zimage", "zimage_l2p",
+    ), 16),
+    **dict.fromkeys((
+        "anima", "chroma", "chroma_radiance", "ernie_image", "hidream_o1", "ltx2", "ltx2.3", "ltx2.5",
+        "minimax_h3", "minimax_h3_image", "minimax_h3_omni", "minimax_h3_ref2va", "minimax_h3_vsa",
+        "nucleus_image", "p_h3_image", "qwen_image", "qwen_image_2", "qwen_image_edit",
+        "qwen_image_edit_plus", "sensenova_u16", "wan22_5b", "zeta_chroma",
+    ), 32),
+}
 
 # Pinned AI-Toolkit be3d3fa1, toolkit/data_loader.py:42-44. These
 # are the folder loader's exact lowercase extension lists.
@@ -1344,6 +1364,52 @@ def display_ai_toolkit(run: dict[str, Any]) -> dict[str, Any]:
             "keep_last": _ai_toolkit_keep_last(native),
         },
     }
+
+
+def _trained_size(width: int, height: int, resolution: int, multiple: int) -> tuple[int, int]:
+    """The size the pinned trainer trains an image at (`get_bucket_for_image_size`,
+    toolkit/buckets.py, be3d3fa1): `resolution` squared caps the pixels, and a smaller image is
+    not enlarged."""
+    limit = resolution * resolution
+    target = min(width * height, limit)
+    scale = (target / (width * height)) ** 0.5
+    raw_width, raw_height = width * scale / multiple, height * scale / multiple
+    candidates = [
+        (w * multiple, h * multiple)
+        for w in (math.floor(raw_width), math.ceil(raw_width))
+        for h in (math.floor(raw_height), math.ceil(raw_height))
+        if w > 0 and h > 0 and w * h * multiple * multiple <= limit
+    ] or [(max(1, math.floor(raw_width)) * multiple, max(1, math.floor(raw_height)) * multiple)]
+    return min(candidates, key=lambda size: abs(size[0] * size[1] - target))
+
+
+def trained_sizes_ai_toolkit(run: dict[str, Any], sizes: list[list[int]]) -> dict[str, Any] | None:
+    """How many of these target images train at which size, for each resolution of the run. Display
+    only: the trainer decides. None when there is nothing to say: no image size, or an explicit
+    ``command`` run."""
+    override = _ai_toolkit_backend_override(run)
+    if override.get("command") is not None or not sizes:
+        return None
+    arch = _ai_toolkit_projection_architecture(run, required=False)
+    multiple = AI_TOOLKIT_SIZE_MULTIPLES.get(arch or "")
+    if multiple is None:
+        return {"not_predicted": f"Kura does not know before the run what {arch or 'this model'} rounds image sides to"}
+    # The trainer's own default (toolkit/config_modules.py, DatasetConfig).
+    authored = _first_set(override.get("resolution"), 512)
+    resolutions = authored if isinstance(authored, list) else [authored]
+    if any(not isinstance(value, int) or isinstance(value, bool) or value <= 0 for value in resolutions):
+        return {"not_predicted": f"resolution {authored!r} is not a whole number of pixels"}
+    result = []
+    for resolution in resolutions:
+        counts = Counter(_trained_size(width, height, resolution, multiple) for width, height in sizes)
+        result.append({
+            "resolution": resolution,
+            "sizes": [
+                {"width": width, "height": height, "images": count}
+                for (width, height), count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+            ],
+        })
+    return {"resolutions": result}
 
 
 def requirements_ai_toolkit(run: dict[str, Any], download_estimate: dict[str, Any] | None = None, *, declared: bool = False) -> list[dict[str, Any]]:
