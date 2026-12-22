@@ -428,7 +428,7 @@ class DevelopmentImageTests(unittest.TestCase):
         build = calls[0]
         self.assertEqual(build[build.index("--file") + 1], str(ROOT / "docker" / "sd-scripts" / "Dockerfile"))
         self.assertEqual(build[-1], str(ROOT))
-        self.assertIn("SD_SCRIPTS_REF=690ea7f96c23182352ec63def76d431c6120bd2f", build)
+        self.assertIn("SD_SCRIPTS_REF=88ff6b5391e89822d0463df8769591273d0d28b1", build)
         self.assertEqual(build[build.index("--tag") + 1], "kura-sd-scripts:dev")
 
     def test_the_build_context_is_only_the_docker_directory(self) -> None:

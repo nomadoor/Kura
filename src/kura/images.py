@@ -14,8 +14,8 @@ from typing import Any
 PINNED_IMAGES: dict[str, str] = {
     "ai-toolkit": "nomadoor/kura-ai-toolkit@sha256:d8f7bdda959b1b722f608582c0ef15b1598054accb05eb1baea92a1439ca5da3",
     "musubi-tuner": "nomadoor/kura-musubi-tuner@sha256:95ac80592fc5f717cf071a4420bfaee797eb19dece4d2101ebd33962fc3743a9",
-    "sd-scripts": "nomadoor/kura-sd-scripts@sha256:6d5c9aa192aa57408f890fcd25507d993b94ae64ed5369b220d7afbba28ef3ea",
-    "comfyui": "nomadoor/kura-comfyui@sha256:ba833cb949303d5cde6b422e73ec9bcdaca6168d41de7b1c187749e7fe22b0c4",
+    "sd-scripts": "nomadoor/kura-sd-scripts@sha256:561c7bf87582f52c50b989cdc5e1a76f0346d02fc890565c4cc35ebf1245fefc",
+    "comfyui": "nomadoor/kura-comfyui@sha256:865a6b5b6103f6d55b5d1522e1f91b6bd4da6d874153ee638c1644d8f8fefc7c",
 }
 
 # The build argument that selects each image's upstream source, and the value
@@ -23,8 +23,8 @@ PINNED_IMAGES: dict[str, str] = {
 BUILD_SOURCES: dict[str, tuple[str, str]] = {
     "ai-toolkit": ("AI_TOOLKIT_IMAGE", "ostris/aitoolkit:0.14.4@sha256:413d8023bf0e3154834527f45ee044014755d33bfda54b78098839ffdb647889"),
     "musubi-tuner": ("MUSUBI_TUNER_REF", "v0.3.6"),
-    "sd-scripts": ("SD_SCRIPTS_REF", "690ea7f96c23182352ec63def76d431c6120bd2f"),
-    "comfyui": ("COMFYUI_REF", "8713616fcc321624e306bbd36be5906203dcb0dc"),
+    "sd-scripts": ("SD_SCRIPTS_REF", "88ff6b5391e89822d0463df8769591273d0d28b1"),
+    "comfyui": ("COMFYUI_REF", "81ede5430d11d1b4020e8bf0d84fbf990896696e"),
 }
 
 # The CUDA version each image Kura has pinned was built with, by digest, so a
@@ -56,7 +56,9 @@ IMAGE_CUDA_VERSIONS: dict[str, str] = {
     "sha256:d8f7bdda959b1b722f608582c0ef15b1598054accb05eb1baea92a1439ca5da3": "13.0",
     "sha256:95ac80592fc5f717cf071a4420bfaee797eb19dece4d2101ebd33962fc3743a9": "13.0",
     "sha256:6d5c9aa192aa57408f890fcd25507d993b94ae64ed5369b220d7afbba28ef3ea": "12.8",
+    "sha256:561c7bf87582f52c50b989cdc5e1a76f0346d02fc890565c4cc35ebf1245fefc": "12.8",
     "sha256:ba833cb949303d5cde6b422e73ec9bcdaca6168d41de7b1c187749e7fe22b0c4": "13.0",
+    "sha256:865a6b5b6103f6d55b5d1522e1f91b6bd4da6d874153ee638c1644d8f8fefc7c": "13.0",
 }
 
 # The newest CUDA version seen on RunPod hosts (2026-10-07). A newer driver

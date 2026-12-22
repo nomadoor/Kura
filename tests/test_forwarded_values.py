@@ -148,7 +148,7 @@ class ForwardedValueTests(unittest.TestCase):
     def test_capabilities_list_each_required_value_with_the_default_it_replaces(self) -> None:
         sd_scripts = backend_capabilities("sd-scripts")["required_fields"]
         self.assertEqual(sd_scripts["network_dim"]["when_any"], [{"mode": ["lora"]}])
-        self.assertIn("library/args.py:87", sd_scripts["learning_rate"]["otherwise"])
+        self.assertIn("library/args.py:88", sd_scripts["learning_rate"]["otherwise"])
         musubi = backend_capabilities("musubi-tuner")["required_fields"]
         self.assertIn("qwen_image", musubi["timestep_sampling"]["when_any"][0]["architecture"])
         self.assertNotIn("ideogram4", musubi["timestep_sampling"]["when_any"][0]["architecture"])
@@ -158,7 +158,7 @@ class ForwardedValueTests(unittest.TestCase):
 
     def test_the_capabilities_text_lists_the_required_values_the_refusal_points_to(self) -> None:
         for backend, expected in (
-            ("sd-scripts", "  guidance_scale when architecture=flux1; the trainer would otherwise use 3.5 (library/flux_train_utils.py:773)"),
+            ("sd-scripts", "  guidance_scale when architecture=flux1; the trainer would otherwise use 3.5 (library/flux_train_utils.py:853)"),
             ("musubi-tuner", "  learning_rate; the trainer would otherwise use 2e-6 (training/parser_common.py:323)"),
         ):
             with self.subTest(backend=backend):

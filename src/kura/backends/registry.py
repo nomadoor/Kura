@@ -365,23 +365,23 @@ SD_SCRIPTS_SURFACE = BackendSurface(
     boolean_fields=frozenset(BOOLEAN_CONFIG_KEYS),
     integer_minimums=(("save_every_n_steps", 1), ("save_last_n_steps", 1), ("gradient_accumulation_steps", 1)),
     decided=(("lr_scheduler", LR_SCHEDULER_DECIDED),),
-    # Defaults of the pinned trainer (v0.12.0) that no one chose for the model: shared ones, and
+    # Defaults of the pinned trainer (v0.13.1) that no one chose for the model: shared ones, and
     # FLUX.1 and Anima LLLite flow values whose argparse defaults differ from what upstream's own
     # guides train with (docs/flux_train_network.md:144-146, docs/anima_train_control_net_lllite.md:112-113).
     # Anima LoRA flow values and the LLLite network values left unset take the trainer's own defaults.
     required=(
-        _required("learning_rate", "2e-6 (library/args.py:87)"),
-        _required("optimizer_type", "AdamW (library/optimizer.py:53)"),
-        _required("mixed_precision", "no, full fp32 (library/args.py:367)"),
+        _required("learning_rate", "2e-6 (library/args.py:88)"),
+        _required("optimizer_type", "AdamW (library/optimizer.py:54)"),
+        _required("mixed_precision", "no, full fp32 (library/args.py:368)"),
         _required("network_dim", "4 (networks/lora.py:429)", {"mode": ("lora",)}),
-        _required("network_alpha", "1 (train_network.py:1926)", {"mode": ("lora",)}),
+        _required("network_alpha", "1 (train_network.py:2209)", {"mode": ("lora",)}),
         _required(
-            "timestep_sampling", "sigma for FLUX.1 (library/flux_train_utils.py:780), sigmoid for Anima LLLite (library/anima_train_utils.py:103)",
+            "timestep_sampling", "sigma for FLUX.1 (library/flux_train_utils.py:860), sigmoid for Anima LLLite (library/anima_train_utils.py:105)",
             {"architecture": ("flux1",)}, {"architecture": ("anima",), "mode": ("controlnet_lllite",)},
         ),
-        _required("guidance_scale", "3.5 (library/flux_train_utils.py:773)", {"architecture": ("flux1",)}),
-        _required("model_prediction_type", "sigma_scaled (library/flux_train_utils.py:793)", {"architecture": ("flux1",)}),
-        _required("discrete_flow_shift", "1.0 (library/anima_train_utils.py:97)", {"architecture": ("anima",), "mode": ("controlnet_lllite",)}),
+        _required("guidance_scale", "3.5 (library/flux_train_utils.py:853)", {"architecture": ("flux1",)}),
+        _required("model_prediction_type", "sigma_scaled (library/flux_train_utils.py:875)", {"architecture": ("flux1",)}),
+        _required("discrete_flow_shift", "1.0 (library/anima_train_utils.py:99)", {"architecture": ("anima",), "mode": ("controlnet_lllite",)}),
     ),
     config_value_choices=(
         ("architecture", tuple(sorted({architecture for architecture, _ in ENTRYPOINTS}))),
