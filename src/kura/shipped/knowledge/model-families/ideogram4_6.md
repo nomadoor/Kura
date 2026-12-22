@@ -85,8 +85,13 @@
 - Kura has no shipped workflow for Ideogram 4.6 yet. ComfyUI runs it natively
   from v0.48.0 (diffusion model, Qwen3-VL-8B text encoder, FLUX.2 VAE, euler
   with the Ideogram 4 scheduler at 12 steps and guidance 1), so a trained
-  LoRA is tried in the user's own ComfyUI.
+  LoRA is tried with the user's own workflow, in their ComfyUI or on the
+  ComfyUI v0.49.0 image Kura pins for RunPod.
   source: ComfyUI v0.48.0 release; Comfy-Org workflow template image_ideogram_4_6_image_edit
+- Recorded: that image rendered one image edit with a Kura-trained AI-Toolkit
+  LoRA (int8 ConvRot files, 1056×768, 12 steps) on local Docker (24 GB
+  RTX 4090) and on RunPod (24 GB RTX A5000), with nearly identical pictures.
+  source: smoke evidence 2026-12-22-comfyui-v0.49.0
 
 ## character
 
