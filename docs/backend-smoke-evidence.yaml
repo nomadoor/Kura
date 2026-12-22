@@ -14,6 +14,24 @@ invalidations:
       recorded adapter identities, but do not establish the added save-state,
       publication, or recovery behavior of the current contract.
 records:
+  - id: sd-scripts-v0.13.1-conformance-docker-2026-12-23
+    backend: sd-scripts
+    adapter_source:
+      kind: source-tree-sha256
+      value: 196a2d2da0852b6ce954f1669c8b16fd28584c09bbffbf3fa0404264e1493af3
+    runtime_image:
+      kind: docker-image-digest
+      value: sha256:561c7bf87582f52c50b989cdc5e1a76f0346d02fc890565c4cc35ebf1245fefc
+    native_path:
+      architecture: sd15
+      executor: docker
+      scenario: conformance (fresh, split, and Resume runs on one item and on three items across epochs, gradient accumulation 2, and a 12-step run with six step saves)
+      optimizer_steps: 12
+      training_state: enabled
+    evidence_kind: real-optimizer-step
+    outcome: passed
+    observed_at: '2026-12-23'
+    artifact: smoke-evidence/2026-12-23-sd-scripts-v0.13.1-conformance.yaml
   - id: ai-toolkit-sigmoid-timestep-conformance-docker-2026-12-16
     backend: ai-toolkit
     adapter_source:

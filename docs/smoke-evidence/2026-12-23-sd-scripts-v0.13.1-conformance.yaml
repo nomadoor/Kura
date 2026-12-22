@@ -1,0 +1,30 @@
+schema_version: 1
+kind: conformance
+observed_at: '2026-12-23'
+executor: docker
+command: uv run python scripts/real_smoke.py conformance --workspace <workspace> --backend sd-scripts --yes
+hardware:
+  gpu: NVIDIA GeForce RTX 4090
+  vram_mb: 24564
+campaign: >-
+  The conformance scenario of docs/adr/promises-and-verification.md, section 2, on sd-scripts
+  v0.13.1 (88ff6b5391e89822d0463df8769591273d0d28b1) with Kura's patches 0001, 0002, and 0003.
+  The upstream delta is in 2026-12-22-sd-scripts-v0.13.1-inventory.md.
+backends:
+  sd-scripts:
+    model: Comfy-Org/stable-diffusion-v1-5-archive (sd15)
+    runtime_image: nomadoor/kura-sd-scripts:v0.13.1-20261222
+    runtime_image_digest: sha256:561c7bf87582f52c50b989cdc5e1a76f0346d02fc890565c4cc35ebf1245fefc
+    adapter_source: 196a2d2da0852b6ce954f1669c8b16fd28584c09bbffbf3fa0404264e1493af3
+    runs: [20261222-2359_conf-sd-one-control_58f6, 20261223-0000_conf-sd-one-control-2_0a87, 20261223-0000_conf-sd-one-split_4cb4, 20261223-0001_conf-sd-one-resume_2dda, 20261223-0002_conf-sd-multi-fresh_a8ed, 20261223-0002_conf-sd-multi-split_9786, 20261223-0003_conf-sd-multi-resume_8228, 20261223-0004_conf-sd-multi-accum-2_9918, 20261223-0005_conf-sd-one-many-saves_0868]
+results:
+  P1: pass
+  P2: pass
+  P3: pass
+  P4: pass
+  P6: not checked (local Docker; the harness checks it on RunPod only)
+  P7: pass, including a 12-step run that keeps all six step saves
+  P8: pass
+limits:
+  - SDXL, FLUX.1, Anima LoRA, and Anima LLLite have not run on this image.
+  - No RunPod run on this image.

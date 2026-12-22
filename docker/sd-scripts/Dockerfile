@@ -5,7 +5,7 @@ FROM ${PYTORCH_BASE}
 ARG KURA_CUDA=12.8
 LABEL io.kura.cuda="${KURA_CUDA}"
 
-ARG SD_SCRIPTS_REF=690ea7f96c23182352ec63def76d431c6120bd2f
+ARG SD_SCRIPTS_REF=88ff6b5391e89822d0463df8769591273d0d28b1
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PIP_DEFAULT_TIMEOUT=180
 ENV PIP_RETRIES=5
@@ -34,11 +34,11 @@ RUN git clone https://github.com/kohya-ss/sd-scripts.git "$SD_SCRIPTS_ROOT" \
     && pip install --no-cache-dir -r requirements.txt
 
 COPY docker/sd-scripts/patches/0001-preserve-safetensors-symlink-name.patch /tmp/kura-sd-scripts-patches/0001-preserve-safetensors-symlink-name.patch
-# Upstream train_network.py (v0.12.0, lines 1512-1516) sets global_step to the remainder
+# Upstream train_network.py (v0.13.1, lines 1655-1659) sets global_step to the remainder
 # within the epoch after a Resume skips whole epochs; 0002 keeps it at the logical step,
 # which Kura's sd-scripts training-state contract reads. See the patch header.
 COPY docker/sd-scripts/patches/0002-resume-continues-the-logical-step.patch /tmp/kura-sd-scripts-patches/0002-resume-continues-the-logical-step.patch
-# Upstream library/flux_utils.py (v0.12.0, lines 136-141 and 161-166) stops stripping the
+# Upstream library/flux_utils.py (v0.13.1, lines 136-141 and 161-166) stops stripping the
 # model.diffusion_model. prefix at the first key without it; with safetensors 0.8 key order an
 # all-in-one FLUX.1 file then leaves the DiT on the meta device. 0003 strips it from every key.
 COPY docker/sd-scripts/patches/0003-strip-the-flux-prefix-from-every-key.patch /tmp/kura-sd-scripts-patches/0003-strip-the-flux-prefix-from-every-key.patch
