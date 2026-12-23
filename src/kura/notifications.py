@@ -55,7 +55,7 @@ def notify(channels: Any, *, subject: str, body: str, priority: str | None = Non
         try:
             if channel == "desktop":
                 if shutil.which("notify-send"):
-                    subprocess.run(["notify-send", subject, body], check=False)
+                    subprocess.run(["notify-send", subject, body], check=False, timeout=10)
                 continue
             if channel == "ntfy":
                 send_ntfy_notification(subject, body, priority=priority)

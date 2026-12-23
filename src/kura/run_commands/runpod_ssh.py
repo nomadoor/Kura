@@ -38,7 +38,8 @@ from kura.backends import trainer_cache_outputs
 from kura.executors import _apply_stdout_progress, _redact_secret_text
 from kura.executors.runpod import LEASE_DEADLINE_PATH, POD_SELF_DELETE_FUNCTION, _runpod_pod_or_none, format_cost_ceiling, pod_cost_ceiling, pod_may_exist, runpod_api_key, runpod_key_refused, runpod_pod_runtime, runpod_ssh_endpoint
 from kura.fsio import append_line_durably, atomic_write_json, sha256_file as _sha256_file
-from kura.records import record
+from kura.pace import notify_pace
+from kura.records import realization_reference, record
 from kura.yamlio import load_yaml_mapping as _load_yaml
 from kura.workspace import run_path as _run_path
 from kura.workspace import workspace_config as _workspace_config
@@ -2444,6 +2445,7 @@ def _follow_runpod_job(run_dir: Path, details: dict[str, Any], *, workspace: str
             _sync_runpod_remote_stdout(run_dir, details, workspace=workspace, run_id=run_id, timeout_sec=30)
             _try_sync_runpod_checkpoints(run_dir, details, workspace=workspace, run_id=run_id)
             _warn_if_lease_short(run_dir, realization_id, run_id, notify_channels)
+            notify_pace(run_dir, {"last_realization": realization_reference(realization_id)}, notify_channels)
             next_sync = now + sync_interval_sec
         if now >= next_exit_check:
             try:
